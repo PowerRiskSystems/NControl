@@ -143,19 +143,13 @@ All API responses follow the pattern:
 
 ## Storage Architecture
 
-The application uses a dual storage system for reliability:
+The application uses database storage exclusively for data persistence:
 
-### DatabaseStorage (Primary)
+### DatabaseStorage (Exclusive)
 - Uses Drizzle ORM with PostgreSQL via Neon
 - Handles all CRUD operations with proper transactions
 - Automatic strategy analytics updates via `updateStrategyAnalytics()`
-- Graceful fallback to MemStorage on connection failures
-
-### MemStorage (Fallback)
-- In-memory storage implementation
-- Maintains same interface as DatabaseStorage
-- Used when database connection fails
-- Ensures application remains functional
+- Ensures permanent data persistence for production use
 
 ### Key Storage Methods
 - `createTrade()` - Creates trade and updates strategy analytics
@@ -194,9 +188,9 @@ The application uses a dual storage system for reliability:
 4. Verify field names match schema (`winCount` not `winningTrades`)
 
 ### Database Connection Issues
-**Symptoms**: "Database connection failed, falling back to MemStorage" in logs
-**Behavior**: Application continues working with in-memory storage
-**Resolution**: Check DATABASE_URL environment variable and Neon connection
+**Symptoms**: API endpoints return 500 errors, authentication failures
+**Behavior**: Application cannot function without proper database connection
+**Resolution**: Verify DATABASE_URL environment variable has correct credentials and Neon connection is active
 
 ### Type Errors in Storage Operations
 **Common Issue**: Mixing string/number types for decimal fields
@@ -275,7 +269,7 @@ npm run check     # TypeScript checking
 ## Error Handling
 
 The application implements graceful error handling:
-- Database failures fall back to in-memory storage
+- Database connection required for all operations
 - API errors are caught and displayed to users
 - Form validation prevents invalid data submission
 - Strategy analytics failures don't break core trade functionality
