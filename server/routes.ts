@@ -6,32 +6,69 @@ import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Authentication routes
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const { email, name } = req.body;
+      
+      // Check if user already exists
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(400).json({ message: "User already exists" });
+      }
+      
+      // Create new user (password-less for simplicity)
+      const user = await storage.createUser({ email, name });
+      
+      // Set session
+      (req as any).session.userId = user.id;
+      
+      res.json({ user: { id: user.id, email: user.email, name: user.name } });
+    } catch (error) {
+      res.status(500).json({ message: "Registration failed" });
+    }
+  });
+
   app.post("/api/auth/login", async (req, res) => {
     try {
-      const { email, password } = req.body;
+      const { email } = req.body;
       const user = await storage.getUserByEmail(email);
       
       if (!user) {
         return res.status(401).json({ message: "User not found" });
       }
       
-      // Simple auth for MVP - in production use proper password hashing
+      // Set session
+      (req as any).session.userId = user.id;
+      
       res.json({ user: { id: user.id, email: user.email, name: user.name } });
     } catch (error) {
       res.status(500).json({ message: "Authentication failed" });
     }
   });
 
-  app.get("/api/auth/user", async (req, res) => {
-    // For MVP, return a default user - in production implement proper auth
+  app.post("/api/auth/logout", async (req, res) => {
     try {
-      let user = await storage.getUserByEmail("demo@tradeflow.com");
+      (req as any).session.destroy((err: any) => {
+        if (err) {
+          return res.status(500).json({ message: "Logout failed" });
+        }
+        res.json({ message: "Logged out successfully" });
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Logout failed" });
+    }
+  });
+
+  app.get("/api/auth/user", async (req, res) => {
+    try {
+      const userId = (req as any).session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
       
+      const user = await storage.getUser(userId);
       if (!user) {
-        user = await storage.createUser({
-          email: "demo@tradeflow.com",
-          name: "Demo Trader"
-        });
+        return res.status(401).json({ message: "User not found" });
       }
       
       res.json({ user: { id: user.id, email: user.email, name: user.name } });
@@ -43,7 +80,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Trades routes
   app.get("/api/trades", async (req, res) => {
     try {
-      const { user } = await getCurrentUser();
+      const { user } = await getCurrentUser(req);
       const {
         start_date,
         end_date,
@@ -90,7 +127,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/trades", async (req, res) => {
     try {
-      const { user } = await getCurrentUser();
+      const { user } = await getCurrentUser(req);
       
       // Convert string dates to Date objects before validation
       const tradeData = {
@@ -155,7 +192,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Strategy routes
   app.get("/api/strategies/tags", async (req, res) => {
     try {
-      const { user } = await getCurrentUser();
+      const { user } = await getCurrentUser(req);
       const tags = await storage.getStrategyTags(user.id);
       res.json({ tags });
     } catch (error) {
@@ -165,7 +202,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/strategies/combinations", async (req, res) => {
     try {
-      const { user } = await getCurrentUser();
+      const { user } = await getCurrentUser(req);
       const { limit = "10" } = req.query;
       const combinations = await storage.getStrategyCombinations(user.id, parseInt(limit as string));
       res.json({ combinations });
@@ -177,7 +214,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Dashboard routes
   app.get("/api/dashboard/stats", async (req, res) => {
     try {
-      const { user } = await getCurrentUser();
+      const { user } = await getCurrentUser(req);
       const { start_date, end_date } = req.query;
       
       const stats = await storage.getDashboardStats(
@@ -194,7 +231,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/dashboard/calendar/:year/:month", async (req, res) => {
     try {
-      const { user } = await getCurrentUser();
+      const { user } = await getCurrentUser(req);
       const { year, month } = req.params;
       
       const startDate = `${year}-${month.padStart(2, '0')}-01`;
@@ -209,7 +246,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/dashboard/chart-data", async (req, res) => {
     try {
-      const { user } = await getCurrentUser();
+      const { user } = await getCurrentUser(req);
       const { start_date, end_date, mode = "combined" } = req.query;
       
       const summaries = await storage.getDailySummaries(
@@ -234,15 +271,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Helper function to get current user (simplified for MVP)
-  async function getCurrentUser() {
-    let user = await storage.getUserByEmail("demo@tradeflow.com");
+  // Helper function to get current user from session
+  async function getCurrentUser(req?: any) {
+    if (!req?.session?.userId) {
+      throw new Error("User not authenticated");
+    }
     
+    const user = await storage.getUser(req.session.userId);
     if (!user) {
-      user = await storage.createUser({
-        email: "demo@tradeflow.com",
-        name: "Demo Trader"
-      });
+      throw new Error("User not found");
     }
     
     return { user };

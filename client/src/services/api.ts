@@ -4,6 +4,18 @@ import type { TradeFilters, DashboardStats, ChartDataPoint } from "@/types";
 
 export const api = {
   // Authentication
+  register: async (email: string, name: string) => {
+    return apiRequest("POST", "/api/auth/register", { email, name });
+  },
+
+  login: async (email: string) => {
+    return apiRequest("POST", "/api/auth/login", { email });
+  },
+
+  logout: async () => {
+    return apiRequest("POST", "/api/auth/logout", {});
+  },
+
   getCurrentUser: async () => {
     const response = await fetch("/api/auth/user");
     return response.json();

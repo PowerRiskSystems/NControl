@@ -1,5 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
+import { useUser } from "@/contexts/user-context";
+import { Button } from "@/components/ui/button";
 import { 
   ChartArea, 
   ArrowLeftRight, 
@@ -7,7 +9,8 @@ import {
   Upload, 
   Settings, 
   TrendingUp,
-  User
+  User,
+  LogOut
 } from "lucide-react";
 
 const navigation = [
@@ -20,6 +23,7 @@ const navigation = [
 
 export function Sidebar() {
   const [location] = useLocation();
+  const { user, logout } = useUser();
 
   return (
     <aside className="fixed left-0 top-0 h-full w-64 bg-sidebar border-r border-sidebar-border sidebar-shadow z-50">
@@ -61,15 +65,24 @@ export function Sidebar() {
         
         {/* User Profile */}
         <div className="p-4 border-t border-sidebar-border" data-testid="sidebar-user">
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-3 mb-3">
             <div className="w-8 h-8 bg-sidebar-accent rounded-full flex items-center justify-center">
               <User className="text-sidebar-accent-foreground text-sm" />
             </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium text-sidebar-foreground">Demo Trader</p>
-              <p className="text-xs text-muted-foreground">demo@tradeflow.com</p>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-sidebar-foreground truncate">{user?.name || "User"}</p>
+              <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
             </div>
           </div>
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={logout}
+            className="w-full flex items-center space-x-2 text-xs"
+          >
+            <LogOut className="w-3 h-3" />
+            <span>Logout</span>
+          </Button>
         </div>
       </div>
     </aside>
