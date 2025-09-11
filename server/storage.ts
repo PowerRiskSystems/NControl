@@ -1,5 +1,5 @@
-import { drizzle } from "drizzle-orm/neon-http";
-import { neon } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import { eq, desc, and, between, sql, inArray } from "drizzle-orm";
 import crypto from "crypto";
 import { 
@@ -17,8 +17,11 @@ if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL environment variable is required");
 }
 
-const sql_client = neon(process.env.DATABASE_URL);
-const db = drizzle(sql_client);
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false }
+});
+const db = drizzle(pool);
 
 export interface IStorage {
   // Users
@@ -213,7 +216,7 @@ export class DatabaseStorage implements IStorage {
     if (!trade) return false;
     
     const result = await db.delete(trades).where(eq(trades.id, id));
-    const success = result.rowCount > 0;
+    const success = (result.rowCount ?? 0) > 0;
     
     // Update strategy analytics if deletion was successful
     if (success && trade.userId && trade.strategyTags && trade.strategyTags.length > 0) {
