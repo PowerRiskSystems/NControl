@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Sidebar } from "@/components/layout/sidebar";
+import { NewTradeModal } from "@/components/trades/new-trade-modal";
 import Dashboard from "@/pages/dashboard";
 import Trades from "@/pages/trades";
 import Strategies from "@/pages/strategies";
@@ -35,6 +36,7 @@ function App() {
       <TooltipProvider>
         <Toaster />
         <Router />
+        <NewTradeModal />
       </TooltipProvider>
     </QueryClientProvider>
   );

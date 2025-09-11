@@ -7,7 +7,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { NewTradeModal } from "@/components/trades/new-trade-modal";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/services/api";
 import { formatDateTime } from "@/utils/calculations";
@@ -524,8 +523,6 @@ export default function Import() {
           </CardContent>
         </Card>
       </div>
-
-      <NewTradeModal />
     </div>
   );
 }

@@ -4,7 +4,6 @@ import { PerformanceChart } from "@/components/dashboard/performance-chart";
 import { TradingCalendar } from "@/components/dashboard/trading-calendar";
 import { StrategyRecommendations } from "@/components/dashboard/strategy-recommendations";
 import { RecentTradesTable } from "@/components/dashboard/recent-trades-table";
-import { NewTradeModal } from "@/components/trades/new-trade-modal";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/services/api";
 
@@ -43,8 +42,6 @@ export default function Dashboard() {
           <RecentTradesTable />
         </div>
       </div>
-
-      <NewTradeModal />
     </div>
   );
 }

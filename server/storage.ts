@@ -506,6 +506,7 @@ class MemStorage implements IStorage {
       exitPrice: trade.exitPrice || null,
       exitTime: trade.exitTime || null,
       commission: trade.commission || null,
+      strategyTags: trade.strategyTags || null,
       pnl: pnl?.toString() || null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -514,8 +515,11 @@ class MemStorage implements IStorage {
     this.trades.push(newTrade);
 
     // Update strategy tags and combinations
+    console.log('MemStorage: trade.strategyTags received:', trade.strategyTags, 'type:', typeof trade.strategyTags);
     if (trade.strategyTags && trade.strategyTags.length > 0) {
+      console.log('MemStorage: About to update strategy analytics with tags:', trade.strategyTags);
       await this.updateStrategyAnalytics(trade.userId, trade.strategyTags, pnl || 0, (pnl || 0) > 0);
+      console.log('MemStorage: Strategy analytics updated. Current tags count:', this.strategyTags.length);
     }
 
     // Update daily summary

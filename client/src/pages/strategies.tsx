@@ -31,6 +31,11 @@ export default function Strategies() {
 
   const combinations = combinationsData?.combinations || [];
   const tags = tagsData?.tags || [];
+  
+  // Debug logging
+  console.log('Strategies page - tagsData:', tagsData);
+  console.log('Strategies page - tags:', tags);
+  console.log('Strategies page - tags.length:', tags.length);
 
   // Filter and sort combinations
   const filteredCombinations = combinations

@@ -36,7 +36,7 @@ export function NewTradeModal() {
       quantity: 1,
       entryPrice: "",
       exitPrice: "",
-      entryTime: "",
+      entryTime: new Date().toISOString().slice(0, 16), // YYYY-MM-DDTHH:MM format for datetime-local
       exitTime: "",
       strategyTags: [],
       isActual: true,
@@ -73,6 +73,8 @@ export function NewTradeModal() {
       });
       queryClient.invalidateQueries({ queryKey: ["/api/trades"] });
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/strategies/tags"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/strategies/combinations"] });
       form.reset();
       setNewTradeModalOpen(false);
     },
@@ -86,6 +88,8 @@ export function NewTradeModal() {
   });
 
   const onSubmit = (data: TradeFormData) => {
+    console.log('Form submission - strategyTags:', data.strategyTags);
+    console.log('Form submission - full data:', data);
     createTradeMutation.mutate(data);
   };
 
