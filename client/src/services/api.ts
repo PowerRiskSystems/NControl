@@ -31,8 +31,6 @@ export const api = {
   },
 
   createTrade: async (trade: InsertTrade) => {
-    console.log('API - createTrade called with:', trade);
-    console.log('API - trade.strategyTags:', trade.strategyTags);
     return apiRequest("POST", "/api/trades", trade);
   },
 

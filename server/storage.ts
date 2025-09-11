@@ -515,7 +515,6 @@ class MemStorage implements IStorage {
     this.trades.push(newTrade);
 
     // Update strategy tags and combinations
-    console.log('MemStorage: trade.strategyTags received:', trade.strategyTags, 'type:', typeof trade.strategyTags);
     if (trade.strategyTags && trade.strategyTags.length > 0) {
       console.log('MemStorage: About to update strategy analytics with tags:', trade.strategyTags);
       await this.updateStrategyAnalytics(trade.userId, trade.strategyTags, pnl || 0, (pnl || 0) > 0);
@@ -802,5 +801,18 @@ class MemStorage implements IStorage {
   }
 }
 
-// Use in-memory storage by default, switch to DatabaseStorage when database is available
-export const storage = new MemStorage();
+// Use database storage when available, fallback to memory storage
+async function createStorage(): Promise<IStorage> {
+  try {
+    const dbStorage = new DatabaseStorage();
+    // Test connection with a simple query
+    await dbStorage.getUser("test-connection");
+    console.log("Database connected successfully, using DatabaseStorage");
+    return dbStorage;
+  } catch (error) {
+    console.log("Database connection failed, falling back to MemStorage:", error.message);
+    return new MemStorage();
+  }
+}
+
+export const storage = await createStorage();

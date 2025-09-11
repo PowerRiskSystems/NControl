@@ -33,11 +33,8 @@ export function TagInput({
 
   const addTag = () => {
     const tag = inputValue.trim().toLowerCase();
-    console.log('TagInput - addTag called, inputValue:', inputValue, 'tag:', tag, 'current value:', value);
     if (tag && !value.includes(tag)) {
-      const newTags = [...value, tag];
-      console.log('TagInput - calling onChange with:', newTags);
-      onChange(newTags);
+      onChange([...value, tag]);
     }
     setInputValue("");
     setShowSuggestions(false);
