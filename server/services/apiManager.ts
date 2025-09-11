@@ -346,10 +346,10 @@ export class APIManager {
     ]);
 
     return {
-      news: this.extractResults(newsResults),
-      economic: this.extractResults(economicResults),
-      earnings: this.extractResults(earningsResults),
-      sentiment: this.extractResults(sentimentResults)
+      news: this.extractResults(newsResults.status === 'fulfilled' ? newsResults.value : []),
+      economic: this.extractResults(economicResults.status === 'fulfilled' ? economicResults.value : []),
+      earnings: this.extractResults(earningsResults.status === 'fulfilled' ? earningsResults.value : []),
+      sentiment: this.extractResults(sentimentResults.status === 'fulfilled' ? sentimentResults.value : [])
     };
   }
 
