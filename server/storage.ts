@@ -131,19 +131,21 @@ export class DatabaseStorage implements IStorage {
       conditions.push(eq(trades.side, filters.side));
     }
     
-    let query = db.select().from(trades)
+    const qb = db.select().from(trades)
       .where(and(...conditions))
       .orderBy(desc(trades.createdAt));
     
-    if (filters?.offset) {
-      query = query.offset(filters.offset);
+    if (typeof filters?.limit === 'number' && typeof filters?.offset === 'number') {
+      return await qb.limit(filters.limit).offset(filters.offset);
+    }
+    if (typeof filters?.limit === 'number') {
+      return await qb.limit(filters.limit);
+    }
+    if (typeof filters?.offset === 'number') {
+      return await qb.offset(filters.offset);
     }
     
-    if (filters?.limit) {
-      query = query.limit(filters.limit);
-    }
-    
-    return await query;
+    return await qb;
   }
 
   async getTrade(id: string): Promise<Trade | undefined> {
@@ -214,10 +216,10 @@ export class DatabaseStorage implements IStorage {
     const success = result.rowCount > 0;
     
     // Update strategy analytics if deletion was successful
-    if (success && trade.strategyTags && trade.strategyTags.length > 0) {
+    if (success && trade.userId && trade.strategyTags && trade.strategyTags.length > 0) {
       const pnl = Number(trade.pnl || 0);
       const isWin = pnl > 0;
-      await this.decrementStrategyAnalytics(trade.userId!, trade.strategyTags, pnl, isWin);
+      await this.decrementStrategyAnalytics(trade.userId, trade.strategyTags, pnl, isWin);
     }
     
     return success;
@@ -379,8 +381,8 @@ export class DatabaseStorage implements IStorage {
         eq(trades.tradeDate, date)
       ));
 
-    const actualTrades = dayTrades.filter(t => t.isActual);
-    const documentedTrades = dayTrades.filter(t => !t.isActual);
+    const actualTrades = dayTrades.filter(t => t.isActual === true);
+    const documentedTrades = dayTrades.filter(t => t.isActual === false);
 
     const actualPnl = actualTrades.reduce((sum, t) => sum + Number(t.pnl || 0), 0);
     const documentedPnl = documentedTrades.reduce((sum, t) => sum + Number(t.pnl || 0), 0);
@@ -597,10 +599,11 @@ export class DatabaseStorage implements IStorage {
     const cutoffTime = new Date();
     cutoffTime.setHours(cutoffTime.getHours() - hours);
     
-    let conditions = sql`${apiCallLogs.timestamp} >= ${cutoffTime.toISOString()}`;
+    const whereConds = [sql`${apiCallLogs.timestamp} >= ${cutoffTime.toISOString()}`];
     if (apiName) {
-      conditions = and(conditions, eq(apiCallLogs.apiName, apiName));
+      whereConds.push(eq(apiCallLogs.apiName, apiName));
     }
+    const conditions = and(...whereConds);
 
     const result = await db.select({
       total: sql<number>`COUNT(*)`,
@@ -702,6 +705,7 @@ class MemStorage implements IStorage {
     const newTrade: Trade = {
       id: crypto.randomUUID(),
       ...trade,
+      isActual: trade.isActual ?? true,
       exitPrice: trade.exitPrice || null,
       exitTime: trade.exitTime || null,
       commission: trade.commission || null,
@@ -760,7 +764,7 @@ class MemStorage implements IStorage {
     this.trades.splice(index, 1);
     
     // Update strategy analytics if trade had strategy tags
-    if (trade.strategyTags && trade.strategyTags.length > 0) {
+    if (trade.userId && trade.strategyTags && trade.strategyTags.length > 0) {
       const pnl = Number(trade.pnl || 0);
       const isWin = pnl > 0;
       await this.decrementStrategyAnalytics(trade.userId, trade.strategyTags, pnl, isWin);
@@ -936,8 +940,8 @@ class MemStorage implements IStorage {
     // Get all trades for this date
     const dayTrades = this.trades.filter(t => t.userId === userId && t.tradeDate === date);
 
-    const actualTrades = dayTrades.filter(t => t.isActual);
-    const documentedTrades = dayTrades.filter(t => !t.isActual);
+    const actualTrades = dayTrades.filter(t => t.isActual === true);
+    const documentedTrades = dayTrades.filter(t => t.isActual === false);
 
     const actualPnl = actualTrades.reduce((sum, t) => sum + Number(t.pnl || 0), 0);
     const documentedPnl = documentedTrades.reduce((sum, t) => sum + Number(t.pnl || 0), 0);
@@ -1168,9 +1172,17 @@ async function createStorage(): Promise<IStorage> {
     console.log("Database connected successfully, using DatabaseStorage");
     return dbStorage;
   } catch (error) {
-    console.log("Database connection failed, falling back to MemStorage:", error.message);
+    const msg = error instanceof Error ? error.message : String(error);
+    console.log("Database connection failed, falling back to MemStorage:", msg);
     return new MemStorage();
   }
 }
 
-export const storage = await createStorage();
+let storageInstance: IStorage | null = null;
+
+export async function getStorage(): Promise<IStorage> {
+  if (!storageInstance) {
+    storageInstance = await createStorage();
+  }
+  return storageInstance;
+}
