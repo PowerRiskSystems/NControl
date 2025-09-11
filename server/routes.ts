@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertTradeSchema, insertUserSchema } from "@shared/schema";
+import { aiSynopsisOrchestrator } from "./services/aiSynopsisOrchestrator";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -268,6 +269,76 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ chartData });
     } catch (error) {
       res.status(500).json({ message: "Failed to get chart data" });
+    }
+  });
+
+  // AI Synopsis routes
+  app.get("/api/ai-synopsis/daily", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser(req);
+      const { force_refresh = "false", personalized = "true" } = req.query;
+      
+      const result = await aiSynopsisOrchestrator.generateDailySynopsis(
+        user.id,
+        force_refresh === "true",
+        personalized === "true"
+      );
+      
+      res.json(result);
+    } catch (error) {
+      console.error("AI synopsis generation failed:", error);
+      res.status(500).json({ 
+        message: "Failed to generate AI synopsis",
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  app.get("/api/ai-synopsis/preferences", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser(req);
+      const preferences = await aiSynopsisOrchestrator.getUserPreferences(user.id);
+      res.json({ preferences });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get AI synopsis preferences" });
+    }
+  });
+
+  app.put("/api/ai-synopsis/preferences", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser(req);
+      const preferences = await aiSynopsisOrchestrator.updateUserPreferences(user.id, req.body);
+      res.json({ preferences });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update AI synopsis preferences" });
+    }
+  });
+
+  app.get("/api/ai-synopsis/health", async (req, res) => {
+    try {
+      const healthData = await aiSynopsisOrchestrator.getApiHealth();
+      res.json(healthData);
+    } catch (error) {
+      res.status(500).json({ 
+        message: "Failed to get API health status",
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  app.get("/api/ai-synopsis/history", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser(req);
+      const { days = "7" } = req.query;
+      
+      const history = await aiSynopsisOrchestrator.getSynopsisHistory(
+        user.id,
+        parseInt(days as string)
+      );
+      
+      res.json({ history });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get synopsis history" });
     }
   });
 

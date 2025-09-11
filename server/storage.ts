@@ -1,11 +1,16 @@
 import { drizzle } from "drizzle-orm/neon-http";
 import { neon } from "@neondatabase/serverless";
 import { eq, desc, and, between, sql, inArray } from "drizzle-orm";
+import crypto from "crypto";
 import { 
   users, trades, strategyTags, strategyCombinations, dailySummaries, importLogs,
+  aiSynopsisCache, aiSynopsisPreferences, apiCallLogs,
   type User, type InsertUser, type Trade, type InsertTrade,
   type StrategyTag, type InsertStrategyTag, type StrategyCombination,
-  type DailySummary, type ImportLog, type InsertImportLog
+  type DailySummary, type ImportLog, type InsertImportLog,
+  type AiSynopsisCache, type InsertAiSynopsisCache,
+  type AiSynopsisPreferences, type InsertAiSynopsisPreferences,
+  type ApiCallLog, type InsertApiCallLog
 } from "@shared/schema";
 
 if (!process.env.DATABASE_URL) {
@@ -66,6 +71,20 @@ export interface IStorage {
     documentedTrades: number;
     bestStrategy: string | null;
   }>;
+  
+  // AI Synopsis Cache
+  getAiSynopsisCache(userId: string, date: string, personalized?: boolean): Promise<AiSynopsisCache | undefined>;
+  createAiSynopsisCache(cache: InsertAiSynopsisCache & { userId: string }): Promise<AiSynopsisCache>;
+  updateAiSynopsisCache(id: string, cache: Partial<InsertAiSynopsisCache>): Promise<AiSynopsisCache | undefined>;
+  deleteOldAiSynopsisCache(userId: string, daysOld: number): Promise<void>;
+  
+  // AI Synopsis Preferences
+  getAiSynopsisPreferences(userId: string): Promise<AiSynopsisPreferences | undefined>;
+  createOrUpdateAiSynopsisPreferences(userId: string, preferences: InsertAiSynopsisPreferences): Promise<AiSynopsisPreferences>;
+  
+  // API Call Logs
+  createApiCallLog(log: InsertApiCallLog): Promise<ApiCallLog>;
+  getApiCallStats(apiName?: string, hours?: number): Promise<{ total: number; success: number; avgResponseTime: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -504,6 +523,99 @@ export class DatabaseStorage implements IStorage {
       current.pop();
     }
   }
+
+  // AI Synopsis Cache methods
+  async getAiSynopsisCache(userId: string, date: string, personalized = false): Promise<AiSynopsisCache | undefined> {
+    const result = await db.select()
+      .from(aiSynopsisCache)
+      .where(and(
+        eq(aiSynopsisCache.userId, userId),
+        eq(aiSynopsisCache.date, date),
+        eq(aiSynopsisCache.personalized, personalized)
+      ))
+      .limit(1);
+    return result[0];
+  }
+
+  async createAiSynopsisCache(cache: InsertAiSynopsisCache & { userId: string }): Promise<AiSynopsisCache> {
+    const result = await db.insert(aiSynopsisCache).values(cache).returning();
+    return result[0];
+  }
+
+  async updateAiSynopsisCache(id: string, cache: Partial<InsertAiSynopsisCache>): Promise<AiSynopsisCache | undefined> {
+    const result = await db.update(aiSynopsisCache)
+      .set({ ...cache, updatedAt: sql`NOW()` })
+      .where(eq(aiSynopsisCache.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteOldAiSynopsisCache(userId: string, daysOld: number): Promise<void> {
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - daysOld);
+    
+    await db.delete(aiSynopsisCache)
+      .where(and(
+        eq(aiSynopsisCache.userId, userId),
+        sql`${aiSynopsisCache.createdAt} < ${cutoffDate.toISOString()}`
+      ));
+  }
+
+  // AI Synopsis Preferences methods
+  async getAiSynopsisPreferences(userId: string): Promise<AiSynopsisPreferences | undefined> {
+    const result = await db.select()
+      .from(aiSynopsisPreferences)
+      .where(eq(aiSynopsisPreferences.userId, userId))
+      .limit(1);
+    return result[0];
+  }
+
+  async createOrUpdateAiSynopsisPreferences(userId: string, preferences: InsertAiSynopsisPreferences): Promise<AiSynopsisPreferences> {
+    const existing = await this.getAiSynopsisPreferences(userId);
+    
+    if (existing) {
+      const result = await db.update(aiSynopsisPreferences)
+        .set({ ...preferences, updatedAt: sql`NOW()` })
+        .where(eq(aiSynopsisPreferences.userId, userId))
+        .returning();
+      return result[0];
+    } else {
+      const result = await db.insert(aiSynopsisPreferences)
+        .values({ ...preferences, userId })
+        .returning();
+      return result[0];
+    }
+  }
+
+  // API Call Logs methods
+  async createApiCallLog(log: InsertApiCallLog): Promise<ApiCallLog> {
+    const result = await db.insert(apiCallLogs).values(log).returning();
+    return result[0];
+  }
+
+  async getApiCallStats(apiName?: string, hours = 24): Promise<{ total: number; success: number; avgResponseTime: number }> {
+    const cutoffTime = new Date();
+    cutoffTime.setHours(cutoffTime.getHours() - hours);
+    
+    let conditions = sql`${apiCallLogs.timestamp} >= ${cutoffTime.toISOString()}`;
+    if (apiName) {
+      conditions = and(conditions, eq(apiCallLogs.apiName, apiName));
+    }
+
+    const result = await db.select({
+      total: sql<number>`COUNT(*)`,
+      success: sql<number>`COUNT(CASE WHEN ${apiCallLogs.success} = true THEN 1 END)`,
+      avgResponseTime: sql<number>`AVG(${apiCallLogs.responseTimeMs})`
+    })
+    .from(apiCallLogs)
+    .where(conditions);
+
+    return {
+      total: Number(result[0]?.total || 0),
+      success: Number(result[0]?.success || 0),
+      avgResponseTime: Number(result[0]?.avgResponseTime || 0)
+    };
+  }
 }
 
 class MemStorage implements IStorage {
@@ -916,6 +1028,74 @@ class MemStorage implements IStorage {
       documentedTrades,
       bestStrategy,
     };
+  }
+
+  // AI Synopsis Cache methods (placeholder implementations for MemStorage)
+  async getAiSynopsisCache(userId: string, date: string, personalized = false): Promise<AiSynopsisCache | undefined> {
+    return undefined;
+  }
+
+  async createAiSynopsisCache(cache: InsertAiSynopsisCache & { userId: string }): Promise<AiSynopsisCache> {
+    const newCache: AiSynopsisCache = {
+      id: crypto.randomUUID(),
+      userId: cache.userId,
+      date: cache.date,
+      synopsisData: cache.synopsisData,
+      rawData: cache.rawData,
+      qualityScore: cache.qualityScore,
+      apiSourcesUsed: cache.apiSourcesUsed,
+      personalized: cache.personalized || false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    return newCache;
+  }
+
+  async updateAiSynopsisCache(id: string, cache: Partial<InsertAiSynopsisCache>): Promise<AiSynopsisCache | undefined> {
+    return undefined;
+  }
+
+  async deleteOldAiSynopsisCache(userId: string, daysOld: number): Promise<void> {
+    // No-op
+  }
+
+  async getAiSynopsisPreferences(userId: string): Promise<AiSynopsisPreferences | undefined> {
+    return undefined;
+  }
+
+  async createOrUpdateAiSynopsisPreferences(userId: string, preferences: InsertAiSynopsisPreferences): Promise<AiSynopsisPreferences> {
+    const defaultPrefs: AiSynopsisPreferences = {
+      id: crypto.randomUUID(),
+      userId,
+      autoRefresh: preferences.autoRefresh ?? true,
+      refreshInterval: preferences.refreshInterval ?? 30,
+      includePersonalization: preferences.includePersonalization ?? true,
+      preferredSources: preferences.preferredSources ?? ['all'],
+      riskTolerance: preferences.riskTolerance ?? 'medium',
+      tradingStyle: preferences.tradingStyle ?? null,
+      notificationsEnabled: preferences.notificationsEnabled ?? true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    return defaultPrefs;
+  }
+
+  async createApiCallLog(log: InsertApiCallLog): Promise<ApiCallLog> {
+    const newLog: ApiCallLog = {
+      id: crypto.randomUUID(),
+      apiName: log.apiName,
+      endpoint: log.endpoint,
+      success: log.success,
+      responseTimeMs: log.responseTimeMs || null,
+      errorMessage: log.errorMessage || null,
+      rateLimitRemaining: log.rateLimitRemaining || null,
+      timestamp: new Date(),
+    };
+    return newLog;
+  }
+
+  async getApiCallStats(apiName?: string, hours = 24): Promise<{ total: number; success: number; avgResponseTime: number }> {
+    return { total: 0, success: 0, avgResponseTime: 0 };
   }
 
   private calculatePnl(entryPrice: number, exitPrice: number, quantity: number, side: string, commission: number): number {

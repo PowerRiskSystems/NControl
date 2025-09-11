@@ -165,6 +165,66 @@ export const insertImportLogSchema = createInsertSchema(importLogs).omit({
   createdAt: true,
 });
 
+// AI Synopsis cache table
+export const aiSynopsisCache = pgTable("ai_synopsis_cache", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  date: date("date").notNull(),
+  synopsisData: jsonb("synopsis_data").notNull(),
+  rawData: jsonb("raw_data").notNull(),
+  qualityScore: decimal("quality_score", { precision: 3, scale: 2 }).notNull(),
+  apiSourcesUsed: text("api_sources_used").array().notNull(),
+  personalized: boolean("personalized").default(false),
+  createdAt: timestamp("created_at").default(sql`NOW()`),
+  updatedAt: timestamp("updated_at").default(sql`NOW()`),
+});
+
+// User preferences for AI synopsis
+export const aiSynopsisPreferences = pgTable("ai_synopsis_preferences", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  autoRefresh: boolean("auto_refresh").default(true),
+  refreshInterval: integer("refresh_interval").default(30),
+  includePersonalization: boolean("include_personalization").default(true),
+  preferredSources: text("preferred_sources").array().default(sql`ARRAY['all']`),
+  riskTolerance: varchar("risk_tolerance", { length: 20 }).default("medium"),
+  tradingStyle: varchar("trading_style", { length: 50 }),
+  notificationsEnabled: boolean("notifications_enabled").default(true),
+  createdAt: timestamp("created_at").default(sql`NOW()`),
+  updatedAt: timestamp("updated_at").default(sql`NOW()`),
+});
+
+// API call tracking for rate limiting
+export const apiCallLogs = pgTable("api_call_logs", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  apiName: varchar("api_name", { length: 100 }).notNull(),
+  endpoint: varchar("endpoint", { length: 200 }).notNull(),
+  success: boolean("success").notNull(),
+  responseTimeMs: integer("response_time_ms"),
+  errorMessage: text("error_message"),
+  rateLimitRemaining: integer("rate_limit_remaining"),
+  timestamp: timestamp("timestamp").default(sql`NOW()`),
+});
+
+// Schema exports for AI Synopsis
+export const insertAiSynopsisCacheSchema = createInsertSchema(aiSynopsisCache).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertAiSynopsisPreferencesSchema = createInsertSchema(aiSynopsisPreferences).omit({
+  id: true,
+  userId: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertApiCallLogSchema = createInsertSchema(apiCallLogs).omit({
+  id: true,
+  timestamp: true,
+});
+
 // Type exports
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -183,3 +243,12 @@ export type InsertDailySummary = z.infer<typeof insertDailySummarySchema>;
 
 export type ImportLog = typeof importLogs.$inferSelect;
 export type InsertImportLog = z.infer<typeof insertImportLogSchema>;
+
+export type AiSynopsisCache = typeof aiSynopsisCache.$inferSelect;
+export type InsertAiSynopsisCache = z.infer<typeof insertAiSynopsisCacheSchema>;
+
+export type AiSynopsisPreferences = typeof aiSynopsisPreferences.$inferSelect;
+export type InsertAiSynopsisPreferences = z.infer<typeof insertAiSynopsisPreferencesSchema>;
+
+export type ApiCallLog = typeof apiCallLogs.$inferSelect;
+export type InsertApiCallLog = z.infer<typeof insertApiCallLogSchema>;

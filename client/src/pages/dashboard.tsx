@@ -4,6 +4,7 @@ import { PerformanceChart } from "@/components/dashboard/performance-chart";
 import { TradingCalendar } from "@/components/dashboard/trading-calendar";
 import { StrategyRecommendations } from "@/components/dashboard/strategy-recommendations";
 import { RecentTradesTable } from "@/components/dashboard/recent-trades-table";
+import { AISynopsisCard } from "@/components/dashboard/ai-synopsis/AISynopsisCard";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/services/api";
 
@@ -36,6 +37,9 @@ export default function Dashboard() {
           <PerformanceChart />
           <TradingCalendar />
         </div>
+        
+        {/* AI Synopsis Section */}
+        <AISynopsisCard />
         
         <div className="space-y-8">
           <StrategyRecommendations />
