@@ -516,9 +516,7 @@ class MemStorage implements IStorage {
 
     // Update strategy tags and combinations
     if (trade.strategyTags && trade.strategyTags.length > 0) {
-      console.log('MemStorage: About to update strategy analytics with tags:', trade.strategyTags);
       await this.updateStrategyAnalytics(trade.userId, trade.strategyTags, pnl || 0, (pnl || 0) > 0);
-      console.log('MemStorage: Strategy analytics updated. Current tags count:', this.strategyTags.length);
     }
 
     // Update daily summary
