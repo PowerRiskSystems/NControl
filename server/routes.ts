@@ -1,0 +1,238 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { storage } from "./storage";
+import { insertTradeSchema, insertUserSchema } from "@shared/schema";
+import { z } from "zod";
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  // Authentication routes
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { email, password } = req.body;
+      const user = await storage.getUserByEmail(email);
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+      
+      // Simple auth for MVP - in production use proper password hashing
+      res.json({ user: { id: user.id, email: user.email, name: user.name } });
+    } catch (error) {
+      res.status(500).json({ message: "Authentication failed" });
+    }
+  });
+
+  app.get("/api/auth/user", async (req, res) => {
+    // For MVP, return a default user - in production implement proper auth
+    try {
+      let user = await storage.getUserByEmail("demo@tradeflow.com");
+      
+      if (!user) {
+        user = await storage.createUser({
+          email: "demo@tradeflow.com",
+          name: "Demo Trader"
+        });
+      }
+      
+      res.json({ user: { id: user.id, email: user.email, name: user.name } });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get user" });
+    }
+  });
+
+  // Trades routes
+  app.get("/api/trades", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser();
+      const {
+        start_date,
+        end_date,
+        is_actual,
+        strategy_tags,
+        symbol,
+        side,
+        limit = "50",
+        offset = "0"
+      } = req.query;
+
+      const filters: any = {
+        limit: parseInt(limit as string),
+        offset: parseInt(offset as string),
+      };
+
+      if (start_date) filters.startDate = start_date as string;
+      if (end_date) filters.endDate = end_date as string;
+      if (is_actual !== undefined) filters.isActual = is_actual === "true";
+      if (symbol) filters.symbol = symbol as string;
+      if (side) filters.side = side as string;
+      if (strategy_tags) {
+        filters.strategyTags = (strategy_tags as string).split(',');
+      }
+
+      const trades = await storage.getTrades(user.id, filters);
+      res.json({ trades });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get trades" });
+    }
+  });
+
+  app.get("/api/trades/:id", async (req, res) => {
+    try {
+      const trade = await storage.getTrade(req.params.id);
+      if (!trade) {
+        return res.status(404).json({ message: "Trade not found" });
+      }
+      res.json({ trade });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get trade" });
+    }
+  });
+
+  app.post("/api/trades", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser();
+      const validatedTrade = insertTradeSchema.parse(req.body);
+      
+      const trade = await storage.createTrade({
+        ...validatedTrade,
+        userId: user.id,
+      });
+      
+      res.status(201).json({ trade });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid trade data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create trade" });
+    }
+  });
+
+  app.put("/api/trades/:id", async (req, res) => {
+    try {
+      const validatedTrade = insertTradeSchema.partial().parse(req.body);
+      const trade = await storage.updateTrade(req.params.id, validatedTrade);
+      
+      if (!trade) {
+        return res.status(404).json({ message: "Trade not found" });
+      }
+      
+      res.json({ trade });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid trade data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update trade" });
+    }
+  });
+
+  app.delete("/api/trades/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteTrade(req.params.id);
+      if (!success) {
+        return res.status(404).json({ message: "Trade not found" });
+      }
+      res.json({ message: "Trade deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete trade" });
+    }
+  });
+
+  // Strategy routes
+  app.get("/api/strategies/tags", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser();
+      const tags = await storage.getStrategyTags(user.id);
+      res.json({ tags });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get strategy tags" });
+    }
+  });
+
+  app.get("/api/strategies/combinations", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser();
+      const { limit = "10" } = req.query;
+      const combinations = await storage.getStrategyCombinations(user.id, parseInt(limit as string));
+      res.json({ combinations });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get strategy combinations" });
+    }
+  });
+
+  // Dashboard routes
+  app.get("/api/dashboard/stats", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser();
+      const { start_date, end_date } = req.query;
+      
+      const stats = await storage.getDashboardStats(
+        user.id,
+        start_date as string,
+        end_date as string
+      );
+      
+      res.json({ stats });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get dashboard stats" });
+    }
+  });
+
+  app.get("/api/dashboard/calendar/:year/:month", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser();
+      const { year, month } = req.params;
+      
+      const startDate = `${year}-${month.padStart(2, '0')}-01`;
+      const endDate = `${year}-${month.padStart(2, '0')}-31`;
+      
+      const summaries = await storage.getDailySummaries(user.id, startDate, endDate);
+      res.json({ summaries });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get calendar data" });
+    }
+  });
+
+  app.get("/api/dashboard/chart-data", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser();
+      const { start_date, end_date, mode = "combined" } = req.query;
+      
+      const summaries = await storage.getDailySummaries(
+        user.id,
+        start_date as string || "2025-01-01",
+        end_date as string || "2025-12-31"
+      );
+      
+      const chartData = summaries.map(summary => ({
+        date: summary.tradeDate,
+        pnl: mode === "actual" ? Number(summary.actualPnl) :
+             mode === "documented" ? Number(summary.documentedPnl) :
+             Number(summary.totalPnl),
+        trades: mode === "actual" ? summary.actualTradesCount :
+                mode === "documented" ? summary.documentedTradesCount :
+                summary.totalTradesCount,
+      }));
+      
+      res.json({ chartData });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get chart data" });
+    }
+  });
+
+  // Helper function to get current user (simplified for MVP)
+  async function getCurrentUser() {
+    let user = await storage.getUserByEmail("demo@tradeflow.com");
+    
+    if (!user) {
+      user = await storage.createUser({
+        email: "demo@tradeflow.com",
+        name: "Demo Trader"
+      });
+    }
+    
+    return { user };
+  }
+
+  const httpServer = createServer(app);
+  return httpServer;
+}
