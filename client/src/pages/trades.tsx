@@ -15,8 +15,8 @@ import { Search, Filter } from "lucide-react";
 export default function Trades() {
   const { tradeMode } = useTradeStore();
   const [searchTerm, setSearchTerm] = useState("");
-  const [symbolFilter, setSymbolFilter] = useState("");
-  const [sideFilter, setSideFilter] = useState("");
+  const [symbolFilter, setSymbolFilter] = useState("all");
+  const [sideFilter, setSideFilter] = useState("all");
 
   const { data: tradesData, isLoading } = useQuery({
     queryKey: ["/api/trades", { 
@@ -26,8 +26,8 @@ export default function Trades() {
     }],
     queryFn: () => api.getTrades({ 
       isActual: tradeMode === 'actual' ? true : undefined,
-      symbol: symbolFilter || undefined,
-      side: sideFilter || undefined,
+      symbol: symbolFilter !== "all" ? symbolFilter : undefined,
+      side: sideFilter !== "all" ? sideFilter : undefined,
     }),
   });
 
@@ -74,7 +74,7 @@ export default function Trades() {
                     <SelectValue placeholder="Symbol" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All Symbols</SelectItem>
+                    <SelectItem value="all">All Symbols</SelectItem>
                     <SelectItem value="ES">ES</SelectItem>
                     <SelectItem value="NQ">NQ</SelectItem>
                     <SelectItem value="YM">YM</SelectItem>
@@ -86,7 +86,7 @@ export default function Trades() {
                     <SelectValue placeholder="Side" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All Sides</SelectItem>
+                    <SelectItem value="all">All Sides</SelectItem>
                     <SelectItem value="long">Long</SelectItem>
                     <SelectItem value="short">Short</SelectItem>
                   </SelectContent>
