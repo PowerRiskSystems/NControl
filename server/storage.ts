@@ -1166,19 +1166,11 @@ class MemStorage implements IStorage {
   }
 }
 
-// Use database storage when available, fallback to memory storage
+// Use database storage exclusively
 async function createStorage(): Promise<IStorage> {
-  try {
-    const dbStorage = new DatabaseStorage();
-    // Test connection with a simple query using a valid UUID format
-    await dbStorage.getUser("00000000-0000-0000-0000-000000000000");
-    console.log("Database connected successfully, using DatabaseStorage");
-    return dbStorage;
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    console.log("Database connection failed, falling back to MemStorage:", msg);
-    return new MemStorage();
-  }
+  const dbStorage = new DatabaseStorage();
+  console.log("Using DatabaseStorage exclusively - no fallback");
+  return dbStorage;
 }
 
 let storageInstance: IStorage | null = null;
