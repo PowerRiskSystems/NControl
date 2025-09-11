@@ -91,7 +91,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/trades", async (req, res) => {
     try {
       const { user } = await getCurrentUser();
-      const validatedTrade = insertTradeSchema.parse(req.body);
+      
+      // Convert string dates to Date objects before validation
+      const tradeData = {
+        ...req.body,
+        entryTime: req.body.entryTime ? new Date(req.body.entryTime) : undefined,
+        exitTime: req.body.exitTime ? new Date(req.body.exitTime) : undefined,
+      };
+      
+      const validatedTrade = insertTradeSchema.parse(tradeData);
       
       const trade = await storage.createTrade({
         ...validatedTrade,
@@ -109,7 +117,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put("/api/trades/:id", async (req, res) => {
     try {
-      const validatedTrade = insertTradeSchema.partial().parse(req.body);
+      // Convert string dates to Date objects before validation
+      const tradeData = {
+        ...req.body,
+        entryTime: req.body.entryTime ? new Date(req.body.entryTime) : undefined,
+        exitTime: req.body.exitTime ? new Date(req.body.exitTime) : undefined,
+      };
+      
+      const validatedTrade = insertTradeSchema.partial().parse(tradeData);
       const trade = await storage.updateTrade(req.params.id, validatedTrade);
       
       if (!trade) {

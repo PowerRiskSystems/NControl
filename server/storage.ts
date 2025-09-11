@@ -503,6 +503,8 @@ class MemStorage implements IStorage {
     const newTrade: Trade = {
       id: crypto.randomUUID(),
       ...trade,
+      exitPrice: trade.exitPrice || null,
+      exitTime: trade.exitTime || null,
       pnl: pnl?.toString() || null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -706,6 +708,7 @@ class MemStorage implements IStorage {
     const newLog: ImportLog = {
       id: crypto.randomUUID(),
       ...log,
+      errorDetails: log.errorDetails || null,
       createdAt: new Date(),
     };
     this.importLogs.push(newLog);
