@@ -505,6 +505,7 @@ class MemStorage implements IStorage {
       ...trade,
       exitPrice: trade.exitPrice || null,
       exitTime: trade.exitTime || null,
+      commission: trade.commission || null,
       pnl: pnl?.toString() || null,
       createdAt: new Date(),
       updatedAt: new Date(),
