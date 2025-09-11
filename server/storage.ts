@@ -419,4 +419,380 @@ export class DatabaseStorage implements IStorage {
   }
 }
 
-export const storage = new DatabaseStorage();
+class MemStorage implements IStorage {
+  private users: User[] = [];
+  private trades: Trade[] = [];
+  private strategyTags: StrategyTag[] = [];
+  private strategyCombinations: StrategyCombination[] = [];
+  private dailySummaries: DailySummary[] = [];
+  private importLogs: ImportLog[] = [];
+
+  async getUser(id: string): Promise<User | undefined> {
+    return this.users.find(u => u.id === id);
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    return this.users.find(u => u.email === email);
+  }
+
+  async createUser(user: InsertUser): Promise<User> {
+    const newUser: User = {
+      id: crypto.randomUUID(),
+      ...user,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.users.push(newUser);
+    return newUser;
+  }
+
+  async getTrades(userId: string, filters?: {
+    startDate?: string;
+    endDate?: string;
+    isActual?: boolean;
+    strategyTags?: string[];
+    symbol?: string;
+    side?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<Trade[]> {
+    let filteredTrades = this.trades.filter(t => t.userId === userId);
+
+    if (filters?.startDate && filters?.endDate) {
+      filteredTrades = filteredTrades.filter(t => 
+        t.tradeDate >= filters.startDate! && t.tradeDate <= filters.endDate!
+      );
+    }
+
+    if (filters?.isActual !== undefined) {
+      filteredTrades = filteredTrades.filter(t => t.isActual === filters.isActual);
+    }
+
+    if (filters?.symbol) {
+      filteredTrades = filteredTrades.filter(t => t.symbol === filters.symbol);
+    }
+
+    if (filters?.side) {
+      filteredTrades = filteredTrades.filter(t => t.side === filters.side);
+    }
+
+    // Sort by creation date descending
+    filteredTrades.sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime());
+
+    const offset = filters?.offset || 0;
+    const limit = filters?.limit || filteredTrades.length;
+    
+    return filteredTrades.slice(offset, offset + limit);
+  }
+
+  async getTrade(id: string): Promise<Trade | undefined> {
+    return this.trades.find(t => t.id === id);
+  }
+
+  async createTrade(trade: InsertTrade & { userId: string }): Promise<Trade> {
+    // Calculate P&L if exit price is provided
+    const pnl = trade.exitPrice && trade.entryPrice ? 
+      this.calculatePnl(
+        Number(trade.entryPrice),
+        Number(trade.exitPrice),
+        trade.quantity,
+        trade.side,
+        Number(trade.commission || 0)
+      ) : null;
+
+    const newTrade: Trade = {
+      id: crypto.randomUUID(),
+      ...trade,
+      pnl: pnl?.toString() || null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    this.trades.push(newTrade);
+
+    // Update strategy tags and combinations
+    if (trade.strategyTags && trade.strategyTags.length > 0) {
+      await this.updateStrategyAnalytics(trade.userId, trade.strategyTags, pnl || 0, (pnl || 0) > 0);
+    }
+
+    // Update daily summary
+    await this.createOrUpdateDailySummary(trade.userId, trade.tradeDate);
+
+    return newTrade;
+  }
+
+  async updateTrade(id: string, trade: Partial<InsertTrade>): Promise<Trade | undefined> {
+    const existingIndex = this.trades.findIndex(t => t.id === id);
+    if (existingIndex === -1) return undefined;
+
+    const existing = this.trades[existingIndex];
+    
+    // Calculate P&L if prices are provided
+    const pnl = trade.exitPrice && trade.entryPrice ? 
+      this.calculatePnl(
+        Number(trade.entryPrice),
+        Number(trade.exitPrice),
+        trade.quantity || existing.quantity,
+        trade.side || existing.side,
+        Number(trade.commission || existing.commission || 0)
+      ) : undefined;
+
+    const updatedTrade = {
+      ...existing,
+      ...trade,
+      pnl: pnl !== undefined ? pnl.toString() : existing.pnl,
+      updatedAt: new Date(),
+    };
+
+    this.trades[existingIndex] = updatedTrade;
+    return updatedTrade;
+  }
+
+  async deleteTrade(id: string): Promise<boolean> {
+    const index = this.trades.findIndex(t => t.id === id);
+    if (index === -1) return false;
+    this.trades.splice(index, 1);
+    return true;
+  }
+
+  async getStrategyTags(userId: string): Promise<StrategyTag[]> {
+    return this.strategyTags
+      .filter(tag => tag.userId === userId)
+      .sort((a, b) => (b.usageCount || 0) - (a.usageCount || 0));
+  }
+
+  async getStrategyTag(userId: string, tagName: string): Promise<StrategyTag | undefined> {
+    return this.strategyTags.find(tag => tag.userId === userId && tag.tagName === tagName);
+  }
+
+  async createOrUpdateStrategyTag(userId: string, tagName: string): Promise<StrategyTag> {
+    const existing = await this.getStrategyTag(userId, tagName);
+    
+    if (existing) {
+      const updatedTag = {
+        ...existing,
+        usageCount: (existing.usageCount || 0) + 1,
+        updatedAt: new Date()
+      };
+      const index = this.strategyTags.findIndex(tag => tag.id === existing.id);
+      this.strategyTags[index] = updatedTag;
+      return updatedTag;
+    } else {
+      const newTag: StrategyTag = {
+        id: crypto.randomUUID(),
+        userId,
+        tagName,
+        usageCount: 1,
+        totalTrades: 0,
+        totalPnl: "0",
+        winCount: 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      this.strategyTags.push(newTag);
+      return newTag;
+    }
+  }
+
+  async getStrategyCombinations(userId: string, limit = 10): Promise<StrategyCombination[]> {
+    return this.strategyCombinations
+      .filter(combo => combo.userId === userId)
+      .sort((a, b) => Number(b.totalPnl || 0) - Number(a.totalPnl || 0))
+      .slice(0, limit);
+  }
+
+  async createOrUpdateStrategyCombination(userId: string, tags: string[]): Promise<StrategyCombination> {
+    const sortedTags = [...tags].sort();
+    const combinationHash = this.hashTags(sortedTags);
+    
+    const existing = this.strategyCombinations.find(combo => 
+      combo.userId === userId && combo.combinationHash === combinationHash
+    );
+
+    if (existing) {
+      return existing;
+    } else {
+      const newCombo: StrategyCombination = {
+        id: crypto.randomUUID(),
+        userId,
+        tagCombination: sortedTags,
+        combinationHash,
+        totalTrades: 0,
+        winCount: 0,
+        totalPnl: "0",
+        avgPnl: "0",
+        winRate: "0",
+        profitFactor: "0",
+        actualTrades: 0,
+        actualPnl: "0",
+        documentedTrades: 0,
+        documentedPnl: "0",
+        updatedAt: new Date(),
+      };
+      this.strategyCombinations.push(newCombo);
+      return newCombo;
+    }
+  }
+
+  async getDailySummary(userId: string, date: string): Promise<DailySummary | undefined> {
+    return this.dailySummaries.find(summary => 
+      summary.userId === userId && summary.tradeDate === date
+    );
+  }
+
+  async getDailySummaries(userId: string, startDate: string, endDate: string): Promise<DailySummary[]> {
+    return this.dailySummaries
+      .filter(summary => 
+        summary.userId === userId && 
+        summary.tradeDate >= startDate && 
+        summary.tradeDate <= endDate
+      )
+      .sort((a, b) => new Date(b.tradeDate).getTime() - new Date(a.tradeDate).getTime());
+  }
+
+  async createOrUpdateDailySummary(userId: string, date: string): Promise<DailySummary> {
+    // Get all trades for this date
+    const dayTrades = this.trades.filter(t => t.userId === userId && t.tradeDate === date);
+
+    const actualTrades = dayTrades.filter(t => t.isActual);
+    const documentedTrades = dayTrades.filter(t => !t.isActual);
+
+    const actualPnl = actualTrades.reduce((sum, t) => sum + Number(t.pnl || 0), 0);
+    const documentedPnl = documentedTrades.reduce((sum, t) => sum + Number(t.pnl || 0), 0);
+    const actualWins = actualTrades.filter(t => Number(t.pnl || 0) > 0).length;
+    const documentedWins = documentedTrades.filter(t => Number(t.pnl || 0) > 0).length;
+
+    const summaryData = {
+      tradeDate: date,
+      actualTradesCount: actualTrades.length,
+      actualPnl: actualPnl.toString(),
+      actualWins,
+      documentedTradesCount: documentedTrades.length,
+      documentedPnl: documentedPnl.toString(),
+      documentedWins,
+      totalTradesCount: dayTrades.length,
+      totalPnl: (actualPnl + documentedPnl).toString(),
+      totalWins: actualWins + documentedWins,
+      topStrategies: [],
+    };
+
+    const existing = await this.getDailySummary(userId, date);
+    
+    if (existing) {
+      const updatedSummary = { ...existing, ...summaryData, updatedAt: new Date() };
+      const index = this.dailySummaries.findIndex(s => s.id === existing.id);
+      this.dailySummaries[index] = updatedSummary;
+      return updatedSummary;
+    } else {
+      const newSummary: DailySummary = {
+        id: crypto.randomUUID(),
+        userId,
+        ...summaryData,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      this.dailySummaries.push(newSummary);
+      return newSummary;
+    }
+  }
+
+  async getImportLogs(userId: string): Promise<ImportLog[]> {
+    return this.importLogs
+      .filter(log => log.userId === userId)
+      .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime());
+  }
+
+  async createImportLog(log: InsertImportLog & { userId: string }): Promise<ImportLog> {
+    const newLog: ImportLog = {
+      id: crypto.randomUUID(),
+      ...log,
+      createdAt: new Date(),
+    };
+    this.importLogs.push(newLog);
+    return newLog;
+  }
+
+  async getDashboardStats(userId: string, startDate?: string, endDate?: string): Promise<{
+    totalPnl: number;
+    winRate: number;
+    totalTrades: number;
+    actualTrades: number;
+    documentedTrades: number;
+    bestStrategy: string | null;
+  }> {
+    let trades = this.trades.filter(t => t.userId === userId);
+    
+    if (startDate && endDate) {
+      trades = trades.filter(t => t.tradeDate >= startDate && t.tradeDate <= endDate);
+    }
+
+    const totalPnl = trades.reduce((sum, t) => sum + Number(t.pnl || 0), 0);
+    const totalTrades = trades.length;
+    const actualTrades = trades.filter(t => t.isActual).length;
+    const documentedTrades = trades.filter(t => !t.isActual).length;
+    const wins = trades.filter(t => Number(t.pnl || 0) > 0).length;
+    const winRate = totalTrades > 0 ? (wins / totalTrades) * 100 : 0;
+
+    // Get best strategy combination
+    const combinations = await this.getStrategyCombinations(userId, 1);
+    const bestStrategy = combinations[0]?.tagCombination.join(" + ") || null;
+
+    return {
+      totalPnl,
+      winRate,
+      totalTrades,
+      actualTrades,
+      documentedTrades,
+      bestStrategy,
+    };
+  }
+
+  private calculatePnl(entryPrice: number, exitPrice: number, quantity: number, side: string, commission: number): number {
+    const priceDirection = side === 'long' ? 1 : -1;
+    return (exitPrice - entryPrice) * quantity * priceDirection - commission;
+  }
+
+  private hashTags(tags: string[]): string {
+    return Buffer.from(tags.join("|")).toString('base64').substring(0, 64);
+  }
+
+  private async updateStrategyAnalytics(userId: string, tags: string[], pnl: number, isWin: boolean): Promise<void> {
+    // Update individual tags
+    for (const tag of tags) {
+      await this.createOrUpdateStrategyTag(userId, tag);
+    }
+
+    // Generate all combinations
+    const combinations = this.generateCombinations(tags);
+    
+    for (const combo of combinations) {
+      await this.createOrUpdateStrategyCombination(userId, combo);
+    }
+  }
+
+  private generateCombinations(tags: string[]): string[][] {
+    const result: string[][] = [];
+    
+    for (let i = 1; i <= tags.length; i++) {
+      this.getCombinations(tags, i, 0, [], result);
+    }
+    
+    return result;
+  }
+
+  private getCombinations(arr: string[], size: number, start: number, current: string[], result: string[][]): void {
+    if (current.length === size) {
+      result.push([...current]);
+      return;
+    }
+    
+    for (let i = start; i < arr.length; i++) {
+      current.push(arr[i]);
+      this.getCombinations(arr, size, i + 1, current, result);
+      current.pop();
+    }
+  }
+}
+
+// Use in-memory storage by default, switch to DatabaseStorage when database is available
+export const storage = new MemStorage();
