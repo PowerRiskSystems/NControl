@@ -40,11 +40,13 @@ export interface IStorage {
   // Strategy Tags
   getStrategyTags(userId: string): Promise<StrategyTag[]>;
   getStrategyTag(userId: string, tagName: string): Promise<StrategyTag | undefined>;
-  createOrUpdateStrategyTag(userId: string, tagName: string): Promise<StrategyTag>;
+  createOrUpdateStrategyTag(userId: string, tagName: string, pnl: number, isWin: boolean): Promise<StrategyTag>;
+  decrementStrategyTag(userId: string, tagName: string, pnl: number, isWin: boolean): Promise<void>;
   
   // Strategy Combinations
   getStrategyCombinations(userId: string, limit?: number): Promise<StrategyCombination[]>;
-  createOrUpdateStrategyCombination(userId: string, tags: string[]): Promise<StrategyCombination>;
+  createOrUpdateStrategyCombination(userId: string, tags: string[], pnl: number, isWin: boolean): Promise<StrategyCombination>;
+  decrementStrategyCombination(userId: string, tags: string[], pnl: number, isWin: boolean): Promise<void>;
   
   // Daily Summaries
   getDailySummary(userId: string, date: string): Promise<DailySummary | undefined>;
@@ -184,8 +186,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteTrade(id: string): Promise<boolean> {
+    // First get the trade to update strategy analytics
+    const trade = await this.getTrade(id);
+    if (!trade) return false;
+    
     const result = await db.delete(trades).where(eq(trades.id, id));
-    return result.rowCount > 0;
+    const success = result.rowCount > 0;
+    
+    // Update strategy analytics if deletion was successful
+    if (success && trade.strategyTags && trade.strategyTags.length > 0) {
+      const pnl = Number(trade.pnl || 0);
+      const isWin = pnl > 0;
+      await this.decrementStrategyAnalytics(trade.userId!, trade.strategyTags, pnl, isWin);
+    }
+    
+    return success;
   }
 
   async getStrategyTags(userId: string): Promise<StrategyTag[]> {
@@ -204,13 +219,16 @@ export class DatabaseStorage implements IStorage {
     return result[0];
   }
 
-  async createOrUpdateStrategyTag(userId: string, tagName: string): Promise<StrategyTag> {
+  async createOrUpdateStrategyTag(userId: string, tagName: string, pnl: number, isWin: boolean): Promise<StrategyTag> {
     const existing = await this.getStrategyTag(userId, tagName);
     
     if (existing) {
       const result = await db.update(strategyTags)
         .set({ 
           usageCount: (existing.usageCount || 0) + 1,
+          totalTrades: (existing.totalTrades || 0) + 1,
+          totalPnl: (Number(existing.totalPnl || 0) + pnl).toString(),
+          winCount: (existing.winCount || 0) + (isWin ? 1 : 0),
           updatedAt: new Date()
         })
         .where(eq(strategyTags.id, existing.id))
@@ -222,9 +240,28 @@ export class DatabaseStorage implements IStorage {
           userId,
           tagName,
           usageCount: 1,
+          totalTrades: 1,
+          totalPnl: pnl.toString(),
+          winCount: isWin ? 1 : 0,
         })
         .returning();
       return result[0];
+    }
+  }
+
+  async decrementStrategyTag(userId: string, tagName: string, pnl: number, isWin: boolean): Promise<void> {
+    const existing = await this.getStrategyTag(userId, tagName);
+    
+    if (existing) {
+      const result = await db.update(strategyTags)
+        .set({ 
+          usageCount: Math.max((existing.usageCount || 0) - 1, 0),
+          totalTrades: Math.max((existing.totalTrades || 0) - 1, 0),
+          totalPnl: (Number(existing.totalPnl || 0) - pnl).toString(),
+          winCount: Math.max((existing.winCount || 0) - (isWin ? 1 : 0), 0),
+          updatedAt: new Date()
+        })
+        .where(eq(strategyTags.id, existing.id));
     }
   }
 
@@ -235,7 +272,7 @@ export class DatabaseStorage implements IStorage {
       .limit(limit);
   }
 
-  async createOrUpdateStrategyCombination(userId: string, tags: string[]): Promise<StrategyCombination> {
+  async createOrUpdateStrategyCombination(userId: string, tags: string[], pnl: number, isWin: boolean): Promise<StrategyCombination> {
     const sortedTags = [...tags].sort();
     const combinationHash = this.hashTags(sortedTags);
     
@@ -247,16 +284,51 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
 
     if (existing[0]) {
-      return existing[0];
+      const result = await db.update(strategyCombinations)
+        .set({
+          totalTrades: (existing[0].totalTrades || 0) + 1,
+          totalPnl: (Number(existing[0].totalPnl || 0) + pnl).toString(),
+          winCount: (existing[0].winCount || 0) + (isWin ? 1 : 0),
+          updatedAt: new Date()
+        })
+        .where(eq(strategyCombinations.id, existing[0].id))
+        .returning();
+      return result[0];
     } else {
       const result = await db.insert(strategyCombinations)
         .values({
           userId,
           tagCombination: sortedTags,
           combinationHash,
+          totalTrades: 1,
+          totalPnl: pnl.toString(),
+          winCount: isWin ? 1 : 0,
         })
         .returning();
       return result[0];
+    }
+  }
+
+  async decrementStrategyCombination(userId: string, tags: string[], pnl: number, isWin: boolean): Promise<void> {
+    const sortedTags = [...tags].sort();
+    const combinationHash = this.hashTags(sortedTags);
+    
+    const existing = await db.select().from(strategyCombinations)
+      .where(and(
+        eq(strategyCombinations.userId, userId),
+        eq(strategyCombinations.combinationHash, combinationHash)
+      ))
+      .limit(1);
+
+    if (existing[0]) {
+      const result = await db.update(strategyCombinations)
+        .set({
+          totalTrades: Math.max((existing[0].totalTrades || 0) - 1, 0),
+          totalPnl: (Number(existing[0].totalPnl || 0) - pnl).toString(),
+          winCount: Math.max((existing[0].winCount || 0) - (isWin ? 1 : 0), 0),
+          updatedAt: new Date()
+        })
+        .where(eq(strategyCombinations.id, existing[0].id));
     }
   }
 
@@ -384,14 +456,28 @@ export class DatabaseStorage implements IStorage {
   private async updateStrategyAnalytics(userId: string, tags: string[], pnl: number, isWin: boolean): Promise<void> {
     // Update individual tags
     for (const tag of tags) {
-      await this.createOrUpdateStrategyTag(userId, tag);
+      await this.createOrUpdateStrategyTag(userId, tag, pnl, isWin);
     }
 
     // Generate all combinations
     const combinations = this.generateCombinations(tags);
     
     for (const combo of combinations) {
-      await this.createOrUpdateStrategyCombination(userId, combo);
+      await this.createOrUpdateStrategyCombination(userId, combo, pnl, isWin);
+    }
+  }
+
+  private async decrementStrategyAnalytics(userId: string, tags: string[], pnl: number, isWin: boolean): Promise<void> {
+    // Decrement individual tags
+    for (const tag of tags) {
+      await this.decrementStrategyTag(userId, tag, pnl, isWin);
+    }
+
+    // Generate all combinations
+    const combinations = this.generateCombinations(tags);
+    
+    for (const combo of combinations) {
+      await this.decrementStrategyCombination(userId, combo, pnl, isWin);
     }
   }
 
@@ -516,7 +602,8 @@ class MemStorage implements IStorage {
 
     // Update strategy tags and combinations
     if (trade.strategyTags && trade.strategyTags.length > 0) {
-      await this.updateStrategyAnalytics(trade.userId, trade.strategyTags, pnl || 0, (pnl || 0) > 0);
+      const isWin = (pnl || 0) > 0;
+      await this.updateStrategyAnalytics(trade.userId, trade.strategyTags, pnl || 0, isWin);
     }
 
     // Update daily summary
@@ -555,7 +642,17 @@ class MemStorage implements IStorage {
   async deleteTrade(id: string): Promise<boolean> {
     const index = this.trades.findIndex(t => t.id === id);
     if (index === -1) return false;
+    
+    const trade = this.trades[index];
     this.trades.splice(index, 1);
+    
+    // Update strategy analytics if trade had strategy tags
+    if (trade.strategyTags && trade.strategyTags.length > 0) {
+      const pnl = Number(trade.pnl || 0);
+      const isWin = pnl > 0;
+      await this.decrementStrategyAnalytics(trade.userId, trade.strategyTags, pnl, isWin);
+    }
+    
     return true;
   }
 
@@ -569,13 +666,16 @@ class MemStorage implements IStorage {
     return this.strategyTags.find(tag => tag.userId === userId && tag.tagName === tagName);
   }
 
-  async createOrUpdateStrategyTag(userId: string, tagName: string): Promise<StrategyTag> {
+  async createOrUpdateStrategyTag(userId: string, tagName: string, pnl: number, isWin: boolean): Promise<StrategyTag> {
     const existing = await this.getStrategyTag(userId, tagName);
     
     if (existing) {
       const updatedTag = {
         ...existing,
         usageCount: (existing.usageCount || 0) + 1,
+        totalTrades: (existing.totalTrades || 0) + 1,
+        totalPnl: (Number(existing.totalPnl || 0) + pnl).toString(),
+        winCount: (existing.winCount || 0) + (isWin ? 1 : 0),
         updatedAt: new Date()
       };
       const index = this.strategyTags.findIndex(tag => tag.id === existing.id);
@@ -587,14 +687,31 @@ class MemStorage implements IStorage {
         userId,
         tagName,
         usageCount: 1,
-        totalTrades: 0,
-        totalPnl: "0",
-        winCount: 0,
+        totalTrades: 1,
+        totalPnl: pnl.toString(),
+        winCount: isWin ? 1 : 0,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
       this.strategyTags.push(newTag);
       return newTag;
+    }
+  }
+
+  async decrementStrategyTag(userId: string, tagName: string, pnl: number, isWin: boolean): Promise<void> {
+    const existing = await this.getStrategyTag(userId, tagName);
+    
+    if (existing) {
+      const updatedTag = {
+        ...existing,
+        usageCount: Math.max((existing.usageCount || 0) - 1, 0),
+        totalTrades: Math.max((existing.totalTrades || 0) - 1, 0),
+        totalPnl: (Number(existing.totalPnl || 0) - pnl).toString(),
+        winCount: Math.max((existing.winCount || 0) - (isWin ? 1 : 0), 0),
+        updatedAt: new Date()
+      };
+      const index = this.strategyTags.findIndex(tag => tag.id === existing.id);
+      this.strategyTags[index] = updatedTag;
     }
   }
 
@@ -605,7 +722,7 @@ class MemStorage implements IStorage {
       .slice(0, limit);
   }
 
-  async createOrUpdateStrategyCombination(userId: string, tags: string[]): Promise<StrategyCombination> {
+  async createOrUpdateStrategyCombination(userId: string, tags: string[], pnl: number, isWin: boolean): Promise<StrategyCombination> {
     const sortedTags = [...tags].sort();
     const combinationHash = this.hashTags(sortedTags);
     
@@ -614,27 +731,75 @@ class MemStorage implements IStorage {
     );
 
     if (existing) {
-      return existing;
+      const updatedTrades = (existing.totalTrades || 0) + 1;
+      const updatedPnl = Number(existing.totalPnl || 0) + pnl;
+      const updatedWins = (existing.winCount || 0) + (isWin ? 1 : 0);
+      const winRate = updatedTrades > 0 ? (updatedWins / updatedTrades) * 100 : 0;
+      
+      const updatedCombo = {
+        ...existing,
+        totalTrades: updatedTrades,
+        totalPnl: updatedPnl.toString(),
+        winCount: updatedWins,
+        avgPnl: updatedTrades > 0 ? (updatedPnl / updatedTrades).toString() : "0",
+        winRate: winRate.toString(),
+        updatedAt: new Date()
+      };
+      
+      const index = this.strategyCombinations.findIndex(combo => combo.id === existing.id);
+      this.strategyCombinations[index] = updatedCombo;
+      return updatedCombo;
     } else {
+      const winRate = isWin ? 100 : 0;
+      
       const newCombo: StrategyCombination = {
         id: crypto.randomUUID(),
         userId,
         tagCombination: sortedTags,
         combinationHash,
-        totalTrades: 0,
-        winCount: 0,
-        totalPnl: "0",
-        avgPnl: "0",
-        winRate: "0",
+        totalTrades: 1,
+        winCount: isWin ? 1 : 0,
+        totalPnl: pnl.toString(),
+        avgPnl: pnl.toString(),
+        winRate: winRate.toString(),
         profitFactor: "0",
-        actualTrades: 0,
-        actualPnl: "0",
+        actualTrades: 1,
+        actualPnl: pnl.toString(),
         documentedTrades: 0,
         documentedPnl: "0",
         updatedAt: new Date(),
       };
       this.strategyCombinations.push(newCombo);
       return newCombo;
+    }
+  }
+
+  async decrementStrategyCombination(userId: string, tags: string[], pnl: number, isWin: boolean): Promise<void> {
+    const sortedTags = [...tags].sort();
+    const combinationHash = this.hashTags(sortedTags);
+    
+    const existing = this.strategyCombinations.find(combo => 
+      combo.userId === userId && combo.combinationHash === combinationHash
+    );
+
+    if (existing) {
+      const updatedTrades = Math.max((existing.totalTrades || 0) - 1, 0);
+      const updatedPnl = Number(existing.totalPnl || 0) - pnl;
+      const updatedWins = Math.max((existing.winCount || 0) - (isWin ? 1 : 0), 0);
+      const winRate = updatedTrades > 0 ? (updatedWins / updatedTrades) * 100 : 0;
+      
+      const updatedCombo = {
+        ...existing,
+        totalTrades: updatedTrades,
+        totalPnl: updatedPnl.toString(),
+        winCount: updatedWins,
+        avgPnl: updatedTrades > 0 ? (updatedPnl / updatedTrades).toString() : "0",
+        winRate: winRate.toString(),
+        updatedAt: new Date()
+      };
+      
+      const index = this.strategyCombinations.findIndex(combo => combo.id === existing.id);
+      this.strategyCombinations[index] = updatedCombo;
     }
   }
 
@@ -764,14 +929,28 @@ class MemStorage implements IStorage {
   private async updateStrategyAnalytics(userId: string, tags: string[], pnl: number, isWin: boolean): Promise<void> {
     // Update individual tags
     for (const tag of tags) {
-      await this.createOrUpdateStrategyTag(userId, tag);
+      await this.createOrUpdateStrategyTag(userId, tag, pnl, isWin);
     }
 
     // Generate all combinations
     const combinations = this.generateCombinations(tags);
     
     for (const combo of combinations) {
-      await this.createOrUpdateStrategyCombination(userId, combo);
+      await this.createOrUpdateStrategyCombination(userId, combo, pnl, isWin);
+    }
+  }
+
+  private async decrementStrategyAnalytics(userId: string, tags: string[], pnl: number, isWin: boolean): Promise<void> {
+    // Decrement individual tags
+    for (const tag of tags) {
+      await this.decrementStrategyTag(userId, tag, pnl, isWin);
+    }
+
+    // Generate all combinations
+    const combinations = this.generateCombinations(tags);
+    
+    for (const combo of combinations) {
+      await this.decrementStrategyCombination(userId, combo, pnl, isWin);
     }
   }
 

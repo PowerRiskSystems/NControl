@@ -72,7 +72,9 @@ export function NewTradeModal() {
         description: "Your trade has been added to the system.",
       });
       queryClient.invalidateQueries({ queryKey: ["/api/trades"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/chart-data"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/calendar"] });
       queryClient.invalidateQueries({ queryKey: ["/api/strategies/tags"] });
       queryClient.invalidateQueries({ queryKey: ["/api/strategies/combinations"] });
       form.reset();

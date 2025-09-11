@@ -32,10 +32,18 @@ export function TagInput({
   };
 
   const addTag = () => {
-    const tag = inputValue.trim().toLowerCase();
-    if (tag && !value.includes(tag)) {
-      onChange([...value, tag]);
+    const input = inputValue.trim();
+    if (!input) return;
+    
+    // Split by comma and process each tag
+    const newTags = input.split(',')
+      .map(tag => tag.trim().toLowerCase())
+      .filter(tag => tag && !value.includes(tag));
+    
+    if (newTags.length > 0) {
+      onChange([...value, ...newTags]);
     }
+    
     setInputValue("");
     setShowSuggestions(false);
   };
