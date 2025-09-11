@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 import { useState, useRef, useEffect } from "react";
-import { Edit, Camera, Upload, X, Save, Cancel, Trash2 } from "lucide-react";
+import { Edit, Camera, Upload, X, Save, Trash2 } from "lucide-react";
 
 type Trade = any; // We'll use a proper type later
 
@@ -335,7 +335,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onEdit }: TradeDetai
                       onClick={handleCancelNotesEdit}
                       disabled={updateNotesMutation.isPending}
                     >
-                      <Cancel className="h-4 w-4 mr-2" />
+                      <X className="h-4 w-4 mr-2" />
                       Cancel
                     </Button>
                   </div>
@@ -578,7 +578,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onEdit }: TradeDetai
                     onClick={handleCancelScreenshotsEdit}
                     disabled={updateScreenshotsMutation.isPending}
                   >
-                    <Cancel className="h-4 w-4 mr-2" />
+                    <X className="h-4 w-4 mr-2" />
                     Cancel
                   </Button>
                 </div>
