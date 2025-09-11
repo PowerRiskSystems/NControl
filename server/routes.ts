@@ -6,6 +6,8 @@ import { aiSynopsisOrchestrator } from "./services/aiSynopsisOrchestrator";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  const storage = await getStorage();
+  
   // Authentication routes
   app.post("/api/auth/register", async (req, res) => {
     try {

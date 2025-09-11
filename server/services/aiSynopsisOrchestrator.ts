@@ -1,6 +1,6 @@
 import { dataAggregator } from './dataAggregator';
 import { aiSynthesis } from './aiSynthesis';
-import { storage } from '../storage';
+import { getStorage } from '../storage';
 import type { AggregatedData } from './dataAggregator';
 import type { Trade, AiSynopsisPreferences } from '@shared/schema';
 
@@ -22,12 +22,13 @@ export class AISynopsisOrchestrator {
     includePersonalization = true
   ): Promise<SynopsisResult> {
     const today = new Date().toISOString().split('T')[0];
+    const storage = await getStorage();
     
     try {
       // Check for cached synopsis first (unless force refresh)
       if (!forceRefresh) {
         const cached = await storage.getAiSynopsisCache(userId, today, includePersonalization);
-        if (cached && this.isCacheValid(cached.updatedAt)) {
+        if (cached && cached.updatedAt && this.isCacheValid(cached.updatedAt)) {
           return {
             synopsis: cached.synopsisData,
             metadata: {
@@ -119,6 +120,7 @@ export class AISynopsisOrchestrator {
   }
 
   async getUserPreferences(userId: string): Promise<AiSynopsisPreferences> {
+    const storage = await getStorage();
     let preferences = await storage.getAiSynopsisPreferences(userId);
     
     if (!preferences) {
@@ -138,6 +140,7 @@ export class AISynopsisOrchestrator {
     userId: string, 
     preferences: Partial<AiSynopsisPreferences>
   ): Promise<AiSynopsisPreferences> {
+    const storage = await getStorage();
     // Remove fields that shouldn't be updated
     const { id, userId: _, createdAt, updatedAt, ...updateData } = preferences as any;
     
