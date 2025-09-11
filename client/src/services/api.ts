@@ -77,4 +77,10 @@ export const api = {
     const response = await fetch(`/api/dashboard/chart-data?${params}`);
     return response.json();
   },
+
+  // Import
+  getImportLogs: async () => {
+    const response = await fetch("/api/import/logs");
+    return response.json();
+  },
 };

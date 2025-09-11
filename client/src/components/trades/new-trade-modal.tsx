@@ -60,6 +60,8 @@ export function NewTradeModal() {
         entryPrice: data.entryPrice.toString(),
         exitPrice: data.exitPrice ? data.exitPrice.toString() : undefined,
         commission: data.commission ? data.commission.toString() : "0",
+        entryTime: data.entryTime ? new Date(data.entryTime) : new Date(),
+        exitTime: data.exitTime ? new Date(data.exitTime) : undefined,
         isActual,
       };
       return api.createTrade(tradeData);
@@ -223,6 +225,7 @@ export function NewTradeModal() {
                         step="0.01" 
                         placeholder="0.00" 
                         {...field}
+                        value={field.value || ""}
                         data-testid="input-exit-price"
                       />
                     </FormControl>
@@ -303,6 +306,7 @@ export function NewTradeModal() {
                       rows={3} 
                       placeholder="Trade notes, setup description, etc." 
                       {...field}
+                      value={field.value || ""}
                       data-testid="input-notes"
                     />
                   </FormControl>

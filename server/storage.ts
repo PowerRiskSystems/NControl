@@ -114,12 +114,12 @@ export class DatabaseStorage implements IStorage {
       .where(and(...conditions))
       .orderBy(desc(trades.createdAt));
     
-    if (filters?.limit) {
-      query = query.limit(filters.limit);
-    }
-    
     if (filters?.offset) {
       query = query.offset(filters.offset);
+    }
+    
+    if (filters?.limit) {
+      query = query.limit(filters.limit);
     }
     
     return await query;
