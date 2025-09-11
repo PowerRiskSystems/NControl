@@ -64,6 +64,8 @@ export function NewTradeModal() {
         exitTime: data.exitTime ? new Date(data.exitTime) : undefined,
         isActual,
       };
+      console.log('Mutation - sending tradeData:', tradeData);
+      console.log('Mutation - strategyTags:', tradeData.strategyTags);
       return api.createTrade(tradeData);
     },
     onSuccess: () => {
