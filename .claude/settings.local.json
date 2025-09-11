@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run dev:*)",
+      "Bash(pkill:*)",
+      "Bash(lsof:*)",
+      "Bash(xargs kill:*)",
+      "Bash(npm run:*)",
+      "Bash(DATABASE_URL='postgresql://neondb_owner:npg_mSu89cAryzfE@ep-muddy-cloud-ad58wzql-pooler.c-2.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require' npm run db:push)",
+      "Bash(DATABASE_URL='postgresql://neondb_owner:npg_mSu89cAryzfE@ep-muddy-cloud-ad58wzql-pooler.c-2.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require' npm run dev)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

@@ -152,7 +152,8 @@ export class DatabaseStorage implements IStorage {
 
     // Update strategy tags and combinations
     if (trade.strategyTags && trade.strategyTags.length > 0) {
-      await this.updateStrategyAnalytics(trade.userId, trade.strategyTags, pnl || 0, true);
+      const isWin = (pnl || 0) > 0;
+      await this.updateStrategyAnalytics(trade.userId, trade.strategyTags, pnl || 0, isWin);
     }
 
     // Update daily summary
@@ -982,8 +983,8 @@ class MemStorage implements IStorage {
 async function createStorage(): Promise<IStorage> {
   try {
     const dbStorage = new DatabaseStorage();
-    // Test connection with a simple query
-    await dbStorage.getUser("test-connection");
+    // Test connection with a simple query using a valid UUID format
+    await dbStorage.getUser("00000000-0000-0000-0000-000000000000");
     console.log("Database connected successfully, using DatabaseStorage");
     return dbStorage;
   } catch (error) {

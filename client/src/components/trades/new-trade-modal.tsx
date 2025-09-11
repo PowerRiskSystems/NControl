@@ -13,7 +13,8 @@ import { api } from "@/services/api";
 import { useTradeStore } from "@/stores/trade-store";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
-import { useState } from "react";
+import { useState, useRef } from "react";
+import { Camera, Upload, X } from "lucide-react";
 
 const tradeFormSchema = insertTradeSchema.extend({
   entryTime: z.string().min(1, "Entry time is required"),
@@ -25,6 +26,10 @@ type TradeFormData = z.infer<typeof tradeFormSchema>;
 export function NewTradeModal() {
   const { isNewTradeModalOpen, setNewTradeModalOpen } = useTradeStore();
   const [isActual, setIsActual] = useState(true);
+  const [setupScreenshot, setSetupScreenshot] = useState<File | null>(null);
+  const [resultScreenshot, setResultScreenshot] = useState<File | null>(null);
+  const setupFileRef = useRef<HTMLInputElement>(null);
+  const resultFileRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -53,8 +58,55 @@ export function NewTradeModal() {
 
   const existingTags = tagsData?.tags?.map((tag: any) => tag.tagName) || [];
 
+  const handleScreenshotSelect = (type: 'setup' | 'result', file: File | null) => {
+    if (type === 'setup') {
+      setSetupScreenshot(file);
+    } else {
+      setResultScreenshot(file);
+    }
+  };
+
+  const handleFileUpload = (type: 'setup' | 'result') => {
+    const input = type === 'setup' ? setupFileRef.current : resultFileRef.current;
+    if (input) {
+      input.click();
+    }
+  };
+
+  const handleFileChange = (type: 'setup' | 'result') => (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] || null;
+    if (file && file.type.startsWith('image/')) {
+      handleScreenshotSelect(type, file);
+    } else if (file) {
+      toast({
+        title: "Invalid file type",
+        description: "Please select an image file (PNG, JPG, etc.)",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Helper function to convert file to base64
+  const convertFileToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  };
+
   const createTradeMutation = useMutation({
-    mutationFn: (data: TradeFormData) => {
+    mutationFn: async (data: TradeFormData) => {
+      // Convert screenshots to base64 if they exist
+      const setupScreenshotUrl = setupScreenshot 
+        ? await convertFileToBase64(setupScreenshot)
+        : undefined;
+      
+      const resultScreenshotUrl = resultScreenshot 
+        ? await convertFileToBase64(resultScreenshot)
+        : undefined;
+
       const tradeData = {
         ...data,
         entryPrice: data.entryPrice.toString(),
@@ -63,6 +115,8 @@ export function NewTradeModal() {
         entryTime: data.entryTime ? new Date(data.entryTime) : new Date(),
         exitTime: data.exitTime ? new Date(data.exitTime) : undefined,
         isActual,
+        setupScreenshotUrl,
+        resultScreenshotUrl,
       };
       return api.createTrade(tradeData);
     },
@@ -78,6 +132,8 @@ export function NewTradeModal() {
       queryClient.invalidateQueries({ queryKey: ["/api/strategies/tags"] });
       queryClient.invalidateQueries({ queryKey: ["/api/strategies/combinations"] });
       form.reset();
+      setSetupScreenshot(null);
+      setResultScreenshot(null);
       setNewTradeModalOpen(false);
     },
     onError: (error: any) => {
@@ -318,6 +374,103 @@ export function NewTradeModal() {
                 </FormItem>
               )}
             />
+
+            {/* Screenshots */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">Setup Screenshot</label>
+                <div className="border border-border rounded-lg p-4">
+                  {setupScreenshot ? (
+                    <div className="space-y-2">
+                      <img 
+                        src={URL.createObjectURL(setupScreenshot)} 
+                        alt="Setup screenshot" 
+                        className="w-full h-32 object-cover rounded border"
+                      />
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-muted-foreground truncate">
+                          {setupScreenshot.name}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleScreenshotSelect('setup', null)}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => handleFileUpload('setup')}
+                        className="w-full"
+                      >
+                        <Upload className="h-4 w-4 mr-2" />
+                        Upload Setup Screenshot
+                      </Button>
+                    </div>
+                  )}
+                  <input
+                    ref={setupFileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleFileChange('setup')}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">Result Screenshot</label>
+                <div className="border border-border rounded-lg p-4">
+                  {resultScreenshot ? (
+                    <div className="space-y-2">
+                      <img 
+                        src={URL.createObjectURL(resultScreenshot)} 
+                        alt="Result screenshot" 
+                        className="w-full h-32 object-cover rounded border"
+                      />
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-muted-foreground truncate">
+                          {resultScreenshot.name}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleScreenshotSelect('result', null)}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => handleFileUpload('result')}
+                        className="w-full"
+                      >
+                        <Camera className="h-4 w-4 mr-2" />
+                        Upload Result Screenshot
+                      </Button>
+                    </div>
+                  )}
+                  <input
+                    ref={resultFileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleFileChange('result')}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+            </div>
 
             {/* Action Buttons */}
             <div className="flex items-center justify-end space-x-3 pt-4 border-t border-border">

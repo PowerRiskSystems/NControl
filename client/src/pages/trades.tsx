@@ -5,18 +5,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { NewTradeModal } from "@/components/trades/new-trade-modal";
+import { EditTradeModal } from "@/components/trades/edit-trade-modal";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/services/api";
 import { formatCurrency, formatDateTime } from "@/utils/calculations";
 import { useTradeStore } from "@/stores/trade-store";
 import { useState } from "react";
-import { Search, Filter } from "lucide-react";
+import { Search, Filter, Edit } from "lucide-react";
 
 export default function Trades() {
   const { tradeMode } = useTradeStore();
   const [searchTerm, setSearchTerm] = useState("");
   const [symbolFilter, setSymbolFilter] = useState("all");
   const [sideFilter, setSideFilter] = useState("all");
+  const [editingTrade, setEditingTrade] = useState<any | null>(null);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   const { data: tradesData, isLoading } = useQuery({
     queryKey: ["/api/trades", { 
@@ -40,6 +43,16 @@ export default function Trades() {
       tag.toLowerCase().includes(searchTerm.toLowerCase())
     )
   );
+
+  const handleEditTrade = (trade: any) => {
+    setEditingTrade(trade);
+    setIsEditModalOpen(true);
+  };
+
+  const handleCloseEditModal = () => {
+    setIsEditModalOpen(false);
+    setEditingTrade(null);
+  };
 
   return (
     <div className="min-h-screen bg-background" data-testid="trades-page">
@@ -121,6 +134,7 @@ export default function Trades() {
                       <th className="text-left p-4 text-sm font-medium text-muted-foreground">P&L</th>
                       <th className="text-left p-4 text-sm font-medium text-muted-foreground">Type</th>
                       <th className="text-left p-4 text-sm font-medium text-muted-foreground">Date</th>
+                      <th className="text-left p-4 text-sm font-medium text-muted-foreground">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -191,6 +205,20 @@ export default function Trades() {
                           <td className="p-4 text-sm text-muted-foreground" data-testid={`trade-date-${index}`}>
                             {formatDateTime(trade.entryTime)}
                           </td>
+                          <td className="p-4" data-testid={`trade-actions-${index}`}>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleEditTrade(trade);
+                              }}
+                              className="h-8 w-8 p-0"
+                              data-testid={`edit-trade-${index}`}
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                          </td>
                         </tr>
                       );
                     })}
@@ -203,6 +231,11 @@ export default function Trades() {
       </div>
 
       <NewTradeModal />
+      <EditTradeModal 
+        isOpen={isEditModalOpen}
+        onClose={handleCloseEditModal}
+        trade={editingTrade}
+      />
     </div>
   );
 }
