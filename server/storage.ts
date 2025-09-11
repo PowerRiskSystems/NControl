@@ -92,37 +92,27 @@ export class DatabaseStorage implements IStorage {
     limit?: number;
     offset?: number;
   }): Promise<Trade[]> {
-    let query = db.select().from(trades).where(eq(trades.userId, userId));
+    const conditions = [eq(trades.userId, userId)];
     
     if (filters?.startDate && filters?.endDate) {
-      query = query.where(and(
-        eq(trades.userId, userId),
-        between(trades.tradeDate, filters.startDate, filters.endDate)
-      ));
+      conditions.push(between(trades.tradeDate, filters.startDate, filters.endDate));
     }
     
     if (filters?.isActual !== undefined) {
-      query = query.where(and(
-        eq(trades.userId, userId),
-        eq(trades.isActual, filters.isActual)
-      ));
+      conditions.push(eq(trades.isActual, filters.isActual));
     }
     
     if (filters?.symbol) {
-      query = query.where(and(
-        eq(trades.userId, userId),
-        eq(trades.symbol, filters.symbol)
-      ));
+      conditions.push(eq(trades.symbol, filters.symbol));
     }
     
     if (filters?.side) {
-      query = query.where(and(
-        eq(trades.userId, userId),
-        eq(trades.side, filters.side)
-      ));
+      conditions.push(eq(trades.side, filters.side));
     }
     
-    query = query.orderBy(desc(trades.createdAt));
+    let query = db.select().from(trades)
+      .where(and(...conditions))
+      .orderBy(desc(trades.createdAt));
     
     if (filters?.limit) {
       query = query.limit(filters.limit);
@@ -220,7 +210,7 @@ export class DatabaseStorage implements IStorage {
     if (existing) {
       const result = await db.update(strategyTags)
         .set({ 
-          usageCount: existing.usageCount + 1,
+          usageCount: (existing.usageCount || 0) + 1,
           updatedAt: new Date()
         })
         .where(eq(strategyTags.id, existing.id))
@@ -353,16 +343,13 @@ export class DatabaseStorage implements IStorage {
     documentedTrades: number;
     bestStrategy: string | null;
   }> {
-    let query = db.select().from(trades).where(eq(trades.userId, userId));
+    const conditions = [eq(trades.userId, userId)];
     
     if (startDate && endDate) {
-      query = query.where(and(
-        eq(trades.userId, userId),
-        between(trades.tradeDate, startDate, endDate)
-      ));
+      conditions.push(between(trades.tradeDate, startDate, endDate));
     }
 
-    const allTrades = await query;
+    const allTrades = await db.select().from(trades).where(and(...conditions));
     
     const totalPnl = allTrades.reduce((sum, t) => sum + Number(t.pnl || 0), 0);
     const totalTrades = allTrades.length;
