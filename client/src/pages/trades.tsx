@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { NewTradeModal } from "@/components/trades/new-trade-modal";
 import { EditTradeModal } from "@/components/trades/edit-trade-modal";
+import { TradeDetailsModal } from "@/components/trades/trade-details-modal";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/services/api";
 import { formatCurrency, formatDateTime } from "@/utils/calculations";
@@ -20,6 +21,8 @@ export default function Trades() {
   const [sideFilter, setSideFilter] = useState("all");
   const [editingTrade, setEditingTrade] = useState<any | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [selectedTrade, setSelectedTrade] = useState<any | null>(null);
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
 
   const { data: tradesData, isLoading } = useQuery({
     queryKey: ["/api/trades", { 
@@ -47,11 +50,22 @@ export default function Trades() {
   const handleEditTrade = (trade: any) => {
     setEditingTrade(trade);
     setIsEditModalOpen(true);
+    setIsDetailsModalOpen(false);
   };
 
   const handleCloseEditModal = () => {
     setIsEditModalOpen(false);
     setEditingTrade(null);
+  };
+
+  const handleViewTradeDetails = (trade: any) => {
+    setSelectedTrade(trade);
+    setIsDetailsModalOpen(true);
+  };
+
+  const handleCloseDetailsModal = () => {
+    setIsDetailsModalOpen(false);
+    setSelectedTrade(null);
   };
 
   return (
@@ -145,6 +159,7 @@ export default function Trades() {
                         <tr 
                           key={trade.id} 
                           className="border-b border-border hover:bg-accent/50 transition-colors cursor-pointer"
+                          onClick={() => handleViewTradeDetails(trade)}
                           data-testid={`trade-row-${index}`}
                         >
                           <td className="p-4 text-sm font-medium text-foreground" data-testid={`trade-symbol-${index}`}>
@@ -235,6 +250,12 @@ export default function Trades() {
         isOpen={isEditModalOpen}
         onClose={handleCloseEditModal}
         trade={editingTrade}
+      />
+      <TradeDetailsModal 
+        isOpen={isDetailsModalOpen}
+        onClose={handleCloseDetailsModal}
+        trade={selectedTrade}
+        onEdit={handleEditTrade}
       />
     </div>
   );
