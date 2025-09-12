@@ -10,7 +10,14 @@
       "Bash(DATABASE_URL='postgresql://neondb_owner:npg_mSu89cAryzfE@ep-muddy-cloud-ad58wzql-pooler.c-2.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require' npm run dev)",
       "Bash(npm install:*)",
       "Bash(node:*)",
-      "Bash(python3:*)"
+      "Bash(python3:*)",
+      "Bash(find:*)",
+      "Bash(netstat:*)",
+      "Bash(ss:*)",
+      "Bash(PORT=3000 npm run dev)",
+      "Bash(curl:*)",
+      "Bash(DATABASE_URL='postgresql://neondb_owner:npg_mSu89cAryzfE@ep-muddy-cloud-ad58wzql-pooler.c-2.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require' PORT=3000 npm run dev)",
+      "Bash(echo:*)"
     ],
     "deny": [],
     "ask": []
