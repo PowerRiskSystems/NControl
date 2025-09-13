@@ -5,8 +5,30 @@ import { insertTradeSchema, insertUserSchema } from "@shared/schema";
 import { aiSynopsisOrchestrator } from "./services/aiSynopsisOrchestrator";
 import { z } from "zod";
 
+// Custom error types for authentication
+class AuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AuthError';
+  }
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
   const storage = await getStorage();
+  
+  // Helper function to get current user from session
+  async function getCurrentUser(req: any) {
+    if (!req?.session?.userId) {
+      throw new AuthError("User not authenticated");
+    }
+    
+    const user = await storage.getUser(req.session.userId);
+    if (!user) {
+      throw new AuthError("User not found");
+    }
+    
+    return { user };
+  }
   
   // Authentication routes
   app.post("/api/auth/register", async (req, res) => {
@@ -112,6 +134,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const trades = await storage.getTrades(user.id, filters);
       res.json({ trades });
     } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
       res.status(500).json({ message: "Failed to get trades" });
     }
   });
@@ -148,6 +173,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.status(201).json({ trade });
     } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid trade data", errors: error.errors });
       }
@@ -199,6 +227,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const tags = await storage.getStrategyTags(user.id);
       res.json({ tags });
     } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
       res.status(500).json({ message: "Failed to get strategy tags" });
     }
   });
@@ -210,6 +241,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const combinations = await storage.getStrategyCombinations(user.id, parseInt(limit as string));
       res.json({ combinations });
     } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
       res.status(500).json({ message: "Failed to get strategy combinations" });
     }
   });
@@ -228,6 +262,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json({ stats });
     } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
       res.status(500).json({ message: "Failed to get dashboard stats" });
     }
   });
@@ -243,6 +280,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const summaries = await storage.getDailySummaries(user.id, startDate, endDate);
       res.json({ summaries });
     } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
       res.status(500).json({ message: "Failed to get calendar data" });
     }
   });
@@ -270,6 +310,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json({ chartData });
     } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
       res.status(500).json({ message: "Failed to get chart data" });
     }
   });
@@ -288,6 +331,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json(result);
     } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
       console.error("AI synopsis generation failed:", error);
       res.status(500).json({ 
         message: "Failed to generate AI synopsis",
@@ -302,6 +348,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const preferences = await aiSynopsisOrchestrator.getUserPreferences(user.id);
       res.json({ preferences });
     } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
       res.status(500).json({ message: "Failed to get AI synopsis preferences" });
     }
   });
@@ -312,6 +361,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const preferences = await aiSynopsisOrchestrator.updateUserPreferences(user.id, req.body);
       res.json({ preferences });
     } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
       res.status(500).json({ message: "Failed to update AI synopsis preferences" });
     }
   });
@@ -340,23 +392,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json({ history });
     } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
       res.status(500).json({ message: "Failed to get synopsis history" });
     }
   });
-
-  // Helper function to get current user from session
-  async function getCurrentUser(req?: any) {
-    if (!req?.session?.userId) {
-      throw new Error("User not authenticated");
-    }
-    
-    const user = await storage.getUser(req.session.userId);
-    if (!user) {
-      throw new Error("User not found");
-    }
-    
-    return { user };
-  }
 
   const httpServer = createServer(app);
   return httpServer;
