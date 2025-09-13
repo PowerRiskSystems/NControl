@@ -60,7 +60,7 @@ export class APIManager {
       priority: 1,
       timeout: 10000,
       endpoints: {
-        news: '/news',
+        news: '/company-news',
         sentiment: '/news-sentiment',
         earnings: '/calendar/earnings'
       }
@@ -90,15 +90,15 @@ export class APIManager {
       }
     });
 
-    // Free APIs (no key required)
-    this.registerAPI('yahoo', {
-      baseURL: 'https://query1.finance.yahoo.com/v8/finance',
-      keyEnvVar: '',
-      rateLimit: { requests: 2000, windowMs: 60 * 60 * 1000 },
+    // Free APIs (no key required) - using alternative endpoint
+    this.registerAPI('newsapi', {
+      baseURL: 'https://newsapi.org/v2',
+      keyEnvVar: 'NEWS_API_KEY',
+      rateLimit: { requests: 1000, windowMs: 24 * 60 * 60 * 1000 },
       priority: 4,
       timeout: 10000,
       endpoints: {
-        news: '/spark'
+        news: '/everything'
       }
     });
   }
@@ -221,6 +221,8 @@ export class APIManager {
           url.searchParams.append('c', process.env[config.keyEnvVar]);
         } else if (apiName === 'apiNinjas') {
           // API Ninjas uses header authentication
+        } else if (apiName === 'newsapi') {
+          url.searchParams.append('apiKey', process.env[config.keyEnvVar]);
         } else {
           url.searchParams.append('api_token', process.env[config.keyEnvVar]);
         }
@@ -302,19 +304,21 @@ export class APIManager {
         language: 'en'
       }),
       this.callAPI('finnhub', 'news', {
-        category: 'general',
-        minId: Date.now() - 24 * 60 * 60 * 1000 // Last 24 hours
+        symbol: 'AAPL',
+        from: today,
+        to: today
       }),
-      this.callAPI('yahoo', 'news', {
-        symbols: 'SPY,QQQ,IWM',
-        count: 10
+      this.callAPI('newsapi', 'news', {
+        q: 'stock market trading',
+        sortBy: 'publishedAt',
+        language: 'en',
+        pageSize: 10
       })
     ];
 
     // Collect economic calendar data
     const economicPromises = [
       this.callAPI('tradingeconomics', 'calendar', {
-        c: process.env.TRADING_ECONOMICS_KEY,
         d1: today,
         d2: tomorrow
       }),
@@ -367,10 +371,26 @@ export class APIManager {
 
   async checkAPIHealth(): Promise<Record<string, { status: string; responseTime?: number; error?: string }>> {
     const healthResults: Record<string, any> = {};
+    const today = new Date().toISOString().split('T')[0];
     
     for (const [apiName] of this.apis) {
       try {
-        const result = await this.callAPI(apiName, 'news', { limit: 1 });
+        let result;
+        // Use appropriate endpoint and parameters for each API
+        if (apiName === 'marketaux') {
+          result = await this.callAPI(apiName, 'news', { limit: 1 });
+        } else if (apiName === 'finnhub') {
+          result = await this.callAPI(apiName, 'news', { symbol: 'AAPL', from: today, to: today });
+        } else if (apiName === 'tradingeconomics') {
+          result = await this.callAPI(apiName, 'calendar', { d1: today, d2: today });
+        } else if (apiName === 'apiNinjas') {
+          result = await this.callAPI(apiName, 'earnings', { ticker: 'AAPL' });
+        } else if (apiName === 'newsapi') {
+          result = await this.callAPI(apiName, 'news', { q: 'stocks', pageSize: 1 });
+        } else {
+          result = await this.callAPI(apiName, 'news', { limit: 1 });
+        }
+        
         healthResults[apiName] = {
           status: result.success ? 'healthy' : 'degraded',
           responseTime: result.responseTime,
