@@ -1,5 +1,12 @@
 import dotenv from "dotenv";
-dotenv.config();
+dotenv.config({ path: '.env' });
+
+// Log loaded environment variables for debugging
+console.log('Environment check:', {
+  openaiKey: process.env.OPENAI_API_KEY ? 'loaded' : 'missing',
+  marketauxKey: process.env.MARKETAUX_API_KEY ? 'loaded' : 'missing', 
+  finnhubKey: process.env.FINNHUB_API_KEY ? 'loaded' : 'missing'
+});
 
 import express, { type Request, Response, NextFunction } from "express";
 import session from "express-session";

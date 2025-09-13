@@ -34,11 +34,28 @@ export class AISynthesisService {
   private openai: OpenAI | null = null;
 
   constructor() {
-    if (process.env.OPENAI_API_KEY) {
-      this.openai = new OpenAI({
-        apiKey: process.env.OPENAI_API_KEY
+    // Don't initialize OpenAI in constructor - do it lazily when needed
+  }
+
+  private getOpenAIClient(): OpenAI {
+    if (!this.openai) {
+      const apiKey = process.env.OPENAI_API_KEY;
+      console.log('OpenAI lazy initialization:', { 
+        hasKey: !!apiKey, 
+        keyLength: apiKey ? apiKey.length : 0,
+        allEnvKeys: Object.keys(process.env).filter(k => k.includes('OPENAI'))
       });
+      
+      if (!apiKey) {
+        throw new Error(`OpenAI API key not configured. Available env keys: ${Object.keys(process.env).filter(k => k.includes('OPENAI')).join(', ')}`);
+      }
+      
+      this.openai = new OpenAI({
+        apiKey: apiKey
+      });
+      console.log('OpenAI client initialized successfully');
     }
+    return this.openai;
   }
 
   async generateSynopsis(
@@ -46,14 +63,12 @@ export class AISynthesisService {
     userPreferences?: AiSynopsisPreferences,
     userTradingHistory?: Trade[]
   ): Promise<SynopsisResponse> {
-    if (!this.openai) {
-      throw new Error('OpenAI API key not configured');
-    }
+    const openai = this.getOpenAIClient();
 
     const prompt = this.buildPrompt(aggregatedData, userPreferences, userTradingHistory);
     
     try {
-      const completion = await this.openai.chat.completions.create({
+      const completion = await openai.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [
           {

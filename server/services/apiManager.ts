@@ -60,7 +60,7 @@ export class APIManager {
       priority: 1,
       timeout: 10000,
       endpoints: {
-        news: '/company-news',
+        news: '/news',
         sentiment: '/news-sentiment',
         earnings: '/calendar/earnings'
       }
@@ -78,29 +78,8 @@ export class APIManager {
       }
     });
 
-    // Earnings APIs
-    this.registerAPI('apiNinjas', {
-      baseURL: 'https://api.api-ninjas.com/v1',
-      keyEnvVar: 'API_NINJAS_KEY',
-      rateLimit: { requests: 100000, windowMs: 30 * 24 * 60 * 60 * 1000 },
-      priority: 3,
-      timeout: 10000,
-      endpoints: {
-        earnings: '/earnings'
-      }
-    });
-
-    // Free APIs (no key required) - using alternative endpoint
-    this.registerAPI('newsapi', {
-      baseURL: 'https://newsapi.org/v2',
-      keyEnvVar: 'NEWS_API_KEY',
-      rateLimit: { requests: 1000, windowMs: 24 * 60 * 60 * 1000 },
-      priority: 4,
-      timeout: 10000,
-      endpoints: {
-        news: '/everything'
-      }
-    });
+    // Note: API Ninjas and NewsAPI removed due to missing/invalid API keys
+    // Add them back when valid keys are available
   }
 
   private registerAPI(name: string, config: APIConfig) {
@@ -166,6 +145,15 @@ export class APIManager {
     }
   }
 
+  // Method to reset circuit breakers for testing
+  resetCircuitBreakers() {
+    for (const [apiName, breaker] of this.circuitBreakers) {
+      breaker.failures = 0;
+      breaker.isOpen = false;
+      breaker.lastFailure = 0;
+    }
+  }
+
   async callAPI(apiName: string, endpoint: string, params: Record<string, any> = {}): Promise<APICallResult> {
     const config = this.apis.get(apiName);
     if (!config) {
@@ -219,13 +207,12 @@ export class APIManager {
           url.searchParams.append('token', process.env[config.keyEnvVar]);
         } else if (apiName === 'tradingeconomics') {
           url.searchParams.append('c', process.env[config.keyEnvVar]);
-        } else if (apiName === 'apiNinjas') {
-          // API Ninjas uses header authentication
-        } else if (apiName === 'newsapi') {
-          url.searchParams.append('apiKey', process.env[config.keyEnvVar]);
         } else {
           url.searchParams.append('api_token', process.env[config.keyEnvVar]);
         }
+      } else if (config.keyEnvVar) {
+        // API key required but not found
+        throw new Error(`API key ${config.keyEnvVar} not configured`);
       }
 
       // Add other parameters
@@ -238,10 +225,8 @@ export class APIManager {
         'User-Agent': 'TradeFlow-AI-Synopsis/1.0'
       };
 
-      // Add API-specific headers
-      if (apiName === 'apiNinjas' && process.env[config.keyEnvVar]) {
-        headers['X-Api-Key'] = process.env[config.keyEnvVar];
-      }
+      // Add API-specific headers if needed
+      // Currently no APIs require header-based authentication
 
       const response = await fetch(url.toString(), {
         method: 'GET',
@@ -301,18 +286,13 @@ export class APIManager {
       this.callAPI('marketaux', 'news', { 
         filter_entities: true,
         limit: 10,
-        language: 'en'
+        language: 'en',
+        countries: 'us',
+        search: 'stock market finance'
       }),
       this.callAPI('finnhub', 'news', {
-        symbol: 'AAPL',
-        from: today,
-        to: today
-      }),
-      this.callAPI('newsapi', 'news', {
-        q: 'stock market trading',
-        sortBy: 'publishedAt',
-        language: 'en',
-        pageSize: 10
+        category: 'general',
+        minId: 10
       })
     ];
 
@@ -328,19 +308,11 @@ export class APIManager {
       })
     ];
 
-    // Collect earnings data
-    const earningsPromises = [
-      this.callAPI('apiNinjas', 'earnings', {
-        ticker: 'AAPL,MSFT,GOOGL,AMZN,TSLA' // Major stocks
-      })
-    ];
+    // Collect earnings data (using available APIs only)
+    const earningsPromises: Promise<APICallResult>[] = [];
 
     // Collect sentiment data
-    const sentimentPromises = [
-      this.callAPI('finnhub', 'sentiment', {
-        symbol: 'SPY'
-      })
-    ];
+    const sentimentPromises: Promise<APICallResult>[] = [];
 
     const [newsResults, economicResults, earningsResults, sentimentResults] = await Promise.allSettled([
       Promise.allSettled(newsPromises),
@@ -373,20 +345,34 @@ export class APIManager {
     const healthResults: Record<string, any> = {};
     const today = new Date().toISOString().split('T')[0];
     
-    for (const [apiName] of this.apis) {
+    // Only check APIs that are actively configured
+    const activeAPIs = ['marketaux', 'finnhub', 'tradingeconomics'];
+    
+    for (const apiName of activeAPIs) {
+      if (!this.apis.has(apiName)) {
+        healthResults[apiName] = {
+          status: 'not_configured',
+          error: 'API not registered'
+        };
+        continue;
+      }
+
       try {
         let result;
         // Use appropriate endpoint and parameters for each API
         if (apiName === 'marketaux') {
-          result = await this.callAPI(apiName, 'news', { limit: 1 });
+          result = await this.callAPI(apiName, 'news', { 
+            limit: 1, 
+            language: 'en', 
+            countries: 'us' 
+          });
         } else if (apiName === 'finnhub') {
-          result = await this.callAPI(apiName, 'news', { symbol: 'AAPL', from: today, to: today });
+          result = await this.callAPI(apiName, 'news', { 
+            category: 'general', 
+            minId: 1 
+          });
         } else if (apiName === 'tradingeconomics') {
           result = await this.callAPI(apiName, 'calendar', { d1: today, d2: today });
-        } else if (apiName === 'apiNinjas') {
-          result = await this.callAPI(apiName, 'earnings', { ticker: 'AAPL' });
-        } else if (apiName === 'newsapi') {
-          result = await this.callAPI(apiName, 'news', { q: 'stocks', pageSize: 1 });
         } else {
           result = await this.callAPI(apiName, 'news', { limit: 1 });
         }
