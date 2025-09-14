@@ -4,12 +4,49 @@ interface MarketEnvironment {
   sentiment: 'bullish' | 'bearish' | 'neutral';
   description: string;
   keyFactors: string[];
+  // Weekly-specific fields
+  marketRegime?: 'good_news_is_bad_news' | 'bad_news_is_good_news' | 'growth_supportive' | 'risk_off';
+  regimeDescription?: string;
+  currentDrivers?: string[];
 }
 
+// Scenario structure for beat/miss analysis
+interface EventScenario {
+  threshold: string;
+  probability: string;
+  marketImpact: string;
+  tradingActions: string[];
+}
+
+interface EventScenarios {
+  beat: EventScenario;
+  miss: EventScenario;
+  inline: EventScenario;
+}
+
+// Weekly economic event structure
+interface WeeklyEconomicEvent {
+  event: string;
+  releaseDate: string;
+  importance: 'high' | 'medium' | 'low';
+  forecast: string;
+  previous?: string;
+  scenarios: EventScenarios;
+  marketSensitivity: string;
+}
+
+// Daily economic events (original structure)
 interface EconomicEvents {
   impact: 'high' | 'medium' | 'low';
   description: string;
   upcomingEvents: string[];
+}
+
+// Weekly economic events structure
+interface WeeklyEconomicEvents {
+  weekSummary: string;
+  keyEvents: WeeklyEconomicEvent[];
+  overallImpact: 'high' | 'medium' | 'low';
 }
 
 interface Earnings {
@@ -24,18 +61,38 @@ interface TradingRecommendations {
   opportunities: string[];
 }
 
+// Weekly trading recommendations
+interface WeeklyTradingRecommendations {
+  weeklyFocus: string[];
+  keyLevels: {
+    asset: string;
+    supportLevel: string;
+    resistanceLevel: string;
+    significance: string;
+  }[];
+  hedgingStrategies: string[];
+  riskFactors: string[];
+  opportunities: string[];
+}
+
 interface PersonalizedInsights {
   strategyAlignment: string;
   riskAssessment: string;
   actionItems: string[];
 }
 
+// Union types for daily vs weekly data
+type SynopsisEconomicEvents = EconomicEvents | WeeklyEconomicEvents;
+type SynopsisTradingRecommendations = TradingRecommendations | WeeklyTradingRecommendations;
+
 interface SynopsisData {
   marketEnvironment: MarketEnvironment;
-  economicEvents: EconomicEvents;
+  economicEvents: SynopsisEconomicEvents;
   earnings: Earnings;
-  tradingRecommendations: TradingRecommendations;
+  tradingRecommendations: SynopsisTradingRecommendations;
   personalizedInsights?: PersonalizedInsights;
+  // Weekly-specific flag to help UI know which structure to expect
+  viewMode?: 'daily' | 'weekly';
 }
 
 interface SynopsisMetadata {
@@ -44,6 +101,11 @@ interface SynopsisMetadata {
   sources: string[];
   generatedAt: string;
   dataFreshness: string;
+}
+
+interface WeekRange {
+  from: string;
+  to: string;
 }
 
 interface SynopsisPreferences {
@@ -61,12 +123,14 @@ interface AISynopsisStore {
   synopsis: SynopsisData | null;
   metadata: SynopsisMetadata | null;
   preferences: SynopsisPreferences | null;
+  weekRange: WeekRange | null;
   
   // UI state
   isLoading: boolean;
   isRefreshing: boolean;
   error: string | null;
   lastUpdated: string | null;
+  viewMode: 'daily' | 'weekly';
   
   // Settings state
   showSettings: boolean;
@@ -82,6 +146,7 @@ interface AISynopsisStore {
   setShowSettings: (show: boolean) => void;
   clearError: () => void;
   setAutoRefresh: (enabled: boolean) => void;
+  setViewMode: (mode: 'daily' | 'weekly') => void;
 }
 
 export const useAISynopsisStore = create<AISynopsisStore>((set, get) => ({
@@ -89,16 +154,18 @@ export const useAISynopsisStore = create<AISynopsisStore>((set, get) => ({
   synopsis: null,
   metadata: null,
   preferences: null,
+  weekRange: null,
   isLoading: false,
   isRefreshing: false,
   error: null,
   lastUpdated: null,
+  viewMode: 'daily',
   showSettings: false,
   autoRefreshEnabled: true,
 
   // Fetch synopsis data
   fetchSynopsis: async (forceRefresh = false) => {
-    const { isLoading, isRefreshing } = get();
+    const { isLoading, isRefreshing, viewMode } = get();
     if (isLoading || isRefreshing) return;
 
     set({ 
@@ -108,7 +175,8 @@ export const useAISynopsisStore = create<AISynopsisStore>((set, get) => ({
     });
 
     try {
-      const response = await fetch(`/api/ai-synopsis/daily?force_refresh=${forceRefresh}&personalized=true`, {
+      const endpoint = viewMode === 'weekly' ? '/api/ai-synopsis/weekly' : '/api/ai-synopsis/daily';
+      const response = await fetch(`${endpoint}?force_refresh=${forceRefresh}&personalized=true`, {
         credentials: 'include'
       });
 
@@ -121,6 +189,7 @@ export const useAISynopsisStore = create<AISynopsisStore>((set, get) => ({
       set({
         synopsis: data.synopsis,
         metadata: data.metadata,
+        weekRange: data.weekRange || null,
         lastUpdated: data.metadata.generatedAt,
         isLoading: false,
         isRefreshing: false,
@@ -219,6 +288,13 @@ export const useAISynopsisStore = create<AISynopsisStore>((set, get) => ({
   
   setAutoRefresh: async (enabled) => {
     await get().updatePreferences({ autoRefresh: enabled });
+  },
+
+  // Set view mode and fetch appropriate data
+  setViewMode: (mode) => {
+    set({ viewMode: mode });
+    // Fetch data for the new view mode
+    get().fetchSynopsis(false);
   }
 }));
 

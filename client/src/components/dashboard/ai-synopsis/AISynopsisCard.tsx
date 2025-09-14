@@ -26,15 +26,18 @@ export function AISynopsisCard() {
   const {
     synopsis,
     metadata,
+    weekRange,
     isLoading,
     isRefreshing,
     error,
     lastUpdated,
+    viewMode,
     showSettings,
     fetchSynopsis,
     fetchPreferences,
     refreshData,
     setShowSettings,
+    setViewMode,
     clearError
   } = useAISynopsisStore();
 
@@ -102,6 +105,30 @@ export function AISynopsisCard() {
     return `${diffDays}d ago`;
   };
 
+  const formatWeekRange = (weekRange?: { from: string; to: string }) => {
+    if (!weekRange) return '';
+    
+    const fromDate = new Date(weekRange.from);
+    const toDate = new Date(weekRange.to);
+    
+    const formatDate = (date: Date) => {
+      return date.toLocaleDateString('en-US', { 
+        month: 'short', 
+        day: 'numeric' 
+      });
+    };
+    
+    return `${formatDate(fromDate)} - ${formatDate(toDate)}`;
+  };
+
+  const getTitle = () => {
+    if (viewMode === 'weekly') {
+      const weekRangeText = weekRange ? ` (${formatWeekRange(weekRange)})` : '';
+      return `Weekly Trading Synopsis${weekRangeText}`;
+    }
+    return 'Daily Trading Synopsis';
+  };
+
   return (
     <>
       <Card className="ai-synopsis-card mb-6 border-2 border-blue-100 bg-gradient-to-br from-blue-50/50 to-indigo-50/50">
@@ -110,7 +137,41 @@ export function AISynopsisCard() {
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2">
                 <Brain className="h-5 w-5 text-blue-600" />
-                <h3 className="text-lg font-bold text-gray-900">Daily Trading Synopsis</h3>
+                <h3 className="text-lg font-bold text-gray-900">{getTitle()}</h3>
+              </div>
+              
+              {/* Daily/Weekly Toggle */}
+              <div className="flex items-center bg-gray-100 rounded-lg p-1" data-testid="view-mode-toggle">
+                <Button
+                  variant={viewMode === 'daily' ? 'default' : 'ghost'}
+                  size="sm"
+                  onClick={() => setViewMode('daily')}
+                  disabled={isLoading || isRefreshing}
+                  className={cn(
+                    "px-3 py-1 text-xs font-medium transition-all",
+                    viewMode === 'daily' 
+                      ? "bg-white text-gray-900 shadow-sm" 
+                      : "text-gray-600 hover:text-gray-900"
+                  )}
+                  data-testid="button-daily-view"
+                >
+                  Daily
+                </Button>
+                <Button
+                  variant={viewMode === 'weekly' ? 'default' : 'ghost'}
+                  size="sm"
+                  onClick={() => setViewMode('weekly')}
+                  disabled={isLoading || isRefreshing}
+                  className={cn(
+                    "px-3 py-1 text-xs font-medium transition-all",
+                    viewMode === 'weekly' 
+                      ? "bg-white text-gray-900 shadow-sm" 
+                      : "text-gray-600 hover:text-gray-900"
+                  )}
+                  data-testid="button-weekly-view"
+                >
+                  Weekly
+                </Button>
               </div>
               
               {synopsis?.marketEnvironment && (
@@ -197,12 +258,12 @@ export function AISynopsisCard() {
               <Skeleton className="h-32 w-full" />
             </div>
           ) : synopsis ? (
-            <SynopsisContent synopsis={synopsis} />
+            <SynopsisContent synopsis={synopsis} viewMode={viewMode} />
           ) : (
             <div className="text-center py-8 text-gray-500">
               <Brain className="h-12 w-12 mx-auto mb-4 text-gray-300" />
               <p className="text-lg font-medium">No synopsis available</p>
-              <p className="text-sm">Click refresh to generate your daily market analysis</p>
+              <p className="text-sm">Click refresh to generate your {viewMode} market analysis</p>
             </div>
           )}
         </CardContent>
