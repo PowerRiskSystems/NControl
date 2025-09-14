@@ -174,7 +174,7 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
             {getSentimentIcon(synopsis.marketEnvironment.sentiment)}
             Market Environment
             <Badge className={cn("text-xs ml-auto", getSentimentColor(synopsis.marketEnvironment.sentiment))}>
-              {synopsis.marketEnvironment.sentiment.toUpperCase()}
+              {(synopsis.marketEnvironment?.sentiment || 'neutral').toUpperCase()}
             </Badge>
           </CardTitle>
         </CardHeader>
@@ -182,13 +182,13 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
           <p className="text-sm text-gray-700 leading-relaxed">
             {synopsis.marketEnvironment.description}
           </p>
-          {synopsis.marketEnvironment.keyFactors.length > 0 && (
+          {(synopsis.marketEnvironment?.keyFactors || []).length > 0 && (
             <div>
               <h4 className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2">
                 Key Factors
               </h4>
               <ul className="space-y-1">
-                {synopsis.marketEnvironment.keyFactors.map((factor, index) => (
+                {(synopsis.marketEnvironment?.keyFactors || []).map((factor, index) => (
                   <li key={index} className="flex items-start gap-2 text-sm">
                     <ArrowRight className="h-3 w-3 text-gray-400 mt-0.5 flex-shrink-0" />
                     <span className="text-gray-700">{factor}</span>
@@ -210,7 +210,7 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
                   <div>
                     <span className="font-medium">Current Regime: </span>
                     <Badge className="text-xs">
-                      {synopsis.marketEnvironment.marketRegime.replace(/_/g, ' ').toUpperCase()}
+                      {(synopsis.marketEnvironment?.marketRegime || 'growth_supportive').replace(/_/g, ' ').toUpperCase()}
                     </Badge>
                   </div>
                   {synopsis.marketEnvironment.regimeDescription && (
@@ -244,8 +244,8 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
             <CardTitle className="flex items-center gap-2 text-base">
               <Calendar className="h-4 w-4 text-blue-600" />
               Weekly Economic Events
-              <Badge className={cn("text-xs ml-auto", getImpactBadgeColor(weeklyEconomicEvents.overallImpact))}>
-                {weeklyEconomicEvents.overallImpact.toUpperCase()} IMPACT
+              <Badge className={cn("text-xs ml-auto", getImpactBadgeColor(weeklyEconomicEvents?.overallImpact || 'medium'))}>
+                {(weeklyEconomicEvents?.overallImpact || 'medium').toUpperCase()} IMPACT
               </Badge>
             </CardTitle>
           </CardHeader>
@@ -255,12 +255,12 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
             </p>
             
             {/* Beat/Miss Scenarios Table */}
-            {weeklyEconomicEvents.keyEvents.map((event, eventIndex) => (
+            {(weeklyEconomicEvents?.keyEvents || []).map((event, eventIndex) => (
               <div key={eventIndex} className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="font-medium text-sm text-gray-900">{event.event}</h4>
                   <Badge className={cn("text-xs", getImpactBadgeColor(event.importance))}>
-                    {event.importance.toUpperCase()}
+                    {(event?.importance || 'medium').toUpperCase()}
                   </Badge>
                 </div>
                 
@@ -285,7 +285,7 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {Object.entries(event.scenarios).map(([scenarioType, scenario]) => (
+                      {Object.entries(event?.scenarios || {}).map(([scenarioType, scenario]) => (
                         <TableRow key={scenarioType}>
                           <TableCell>
                             <Badge className={cn("text-xs", getScenarioBadgeColor(scenarioType as 'beat' | 'miss' | 'inline'))}>
@@ -297,7 +297,7 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
                           <TableCell className="text-xs">{scenario.marketImpact}</TableCell>
                           <TableCell className="text-xs">
                             <ul className="space-y-1">
-                              {scenario.tradingActions.slice(0, 2).map((action: string, actionIndex: number) => (
+                              {(scenario?.tradingActions || []).slice(0, 2).map((action: string, actionIndex: number) => (
                                 <li key={actionIndex} className="flex items-start gap-1">
                                   <ArrowRight className="h-2 w-2 text-gray-400 mt-1 flex-shrink-0" />
                                   <span>{action}</span>
@@ -324,7 +324,7 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
                 <Calendar className="h-4 w-4 text-blue-600" />
                 Economic Events
                 <Badge className={cn("text-xs ml-auto", getImpactBadgeColor((synopsis.economicEvents as any).impact))}>
-                  {(synopsis.economicEvents as any).impact.toUpperCase()} IMPACT
+                  {((synopsis.economicEvents as any)?.impact || 'medium').toUpperCase()} IMPACT
                 </Badge>
               </CardTitle>
             </CardHeader>
@@ -338,7 +338,7 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
                     Upcoming Events
                   </h4>
                   <ul className="space-y-1">
-                    {(synopsis.economicEvents as any).upcomingEvents.map((event: string, index: number) => (
+                    {((synopsis.economicEvents as any)?.upcomingEvents || []).map((event: string, index: number) => (
                       <li key={index} className="flex items-start gap-2 text-sm">
                         <ArrowRight className="h-3 w-3 text-blue-400 mt-0.5 flex-shrink-0" />
                         <span className="text-gray-700">{event}</span>
@@ -357,7 +357,7 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
                 <Building2 className="h-4 w-4 text-purple-600" />
                 Earnings
                 <Badge className={cn("text-xs ml-auto", getImpactBadgeColor(synopsis.earnings.impact))}>
-                  {synopsis.earnings.impact.toUpperCase()} IMPACT
+                  {(synopsis.earnings?.impact || 'medium').toUpperCase()} IMPACT
                 </Badge>
               </CardTitle>
             </CardHeader>
@@ -365,13 +365,13 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
               <p className="text-sm text-gray-700">
                 {synopsis.earnings.description}
               </p>
-              {synopsis.earnings.keyCompanies.length > 0 && (
+              {(synopsis.earnings?.keyCompanies || []).length > 0 && (
                 <div>
                   <h4 className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2">
                     Key Companies
                   </h4>
                   <div className="flex flex-wrap gap-1">
-                    {synopsis.earnings.keyCompanies.map((company, index) => (
+                    {(synopsis.earnings?.keyCompanies || []).map((company, index) => (
                       <Badge key={index} variant="secondary" className="text-xs">
                         {company}
                       </Badge>
@@ -397,14 +397,14 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
             /* Weekly Trading Recommendations */
             <div className="space-y-6">
               {/* Weekly Focus */}
-              {weeklyTradingRecs.weeklyFocus.length > 0 && (
+              {(weeklyTradingRecs?.weeklyFocus || []).length > 0 && (
                 <div>
                   <h4 className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2 flex items-center gap-1">
                     <TrendingUpDown className="h-3 w-3" />
                     Weekly Focus
                   </h4>
                   <ul className="space-y-1">
-                    {weeklyTradingRecs.weeklyFocus.map((focus, index) => (
+                    {(weeklyTradingRecs?.weeklyFocus || []).map((focus, index) => (
                       <li key={index} className="flex items-start gap-2 text-sm">
                         <ArrowRight className="h-3 w-3 text-blue-400 mt-0.5 flex-shrink-0" />
                         <span className="text-gray-700">{focus}</span>
@@ -415,14 +415,14 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
               )}
               
               {/* Key Levels */}
-              {weeklyTradingRecs.keyLevels.length > 0 && (
+              {(weeklyTradingRecs?.keyLevels || []).length > 0 && (
                 <div>
                   <h4 className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2 flex items-center gap-1">
                     <BarChart3 className="h-3 w-3" />
                     Key Technical Levels
                   </h4>
                   <div className="space-y-2">
-                    {weeklyTradingRecs.keyLevels.map((level, index) => (
+                    {(weeklyTradingRecs?.keyLevels || []).map((level, index) => (
                       <div key={index} className="bg-white/60 p-3 rounded-md border border-orange-200">
                         <div className="flex items-center justify-between mb-1">
                           <span className="font-medium text-sm">{level.asset}</span>
@@ -439,14 +439,14 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
               )}
               
               {/* Hedging Strategies */}
-              {weeklyTradingRecs.hedgingStrategies.length > 0 && (
+              {(weeklyTradingRecs?.hedgingStrategies || []).length > 0 && (
                 <div>
                   <h4 className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2 flex items-center gap-1">
                     <Shield className="h-3 w-3" />
                     Hedging Strategies
                   </h4>
                   <ul className="space-y-1">
-                    {weeklyTradingRecs.hedgingStrategies.map((strategy, index) => (
+                    {(weeklyTradingRecs?.hedgingStrategies || []).map((strategy, index) => (
                       <li key={index} className="flex items-start gap-2 text-sm">
                         <ArrowRight className="h-3 w-3 text-purple-400 mt-0.5 flex-shrink-0" />
                         <span className="text-gray-700">{strategy}</span>
@@ -464,7 +464,7 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
                     Risk Factors
                   </h4>
                   <ul className="space-y-1">
-                    {weeklyTradingRecs.riskFactors.map((risk, index) => (
+                    {(weeklyTradingRecs?.riskFactors || []).map((risk, index) => (
                       <li key={index} className="flex items-start gap-2 text-sm">
                         <ArrowRight className="h-3 w-3 text-red-400 mt-0.5 flex-shrink-0" />
                         <span className="text-gray-700">{risk}</span>
@@ -480,7 +480,7 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
                     Opportunities
                   </h4>
                   <ul className="space-y-1">
-                    {weeklyTradingRecs.opportunities.map((opp, index) => (
+                    {(weeklyTradingRecs?.opportunities || []).map((opp, index) => (
                       <li key={index} className="flex items-start gap-2 text-sm">
                         <ArrowRight className="h-3 w-3 text-green-400 mt-0.5 flex-shrink-0" />
                         <span className="text-gray-700">{opp}</span>
@@ -561,11 +561,11 @@ export function SynopsisContent({ synopsis, viewMode }: SynopsisContentProps) {
                   <span className="font-medium">Risk Assessment: </span>
                   {synopsis.personalizedInsights.riskAssessment}
                 </div>
-                {synopsis.personalizedInsights.actionItems.length > 0 && (
+                {(synopsis.personalizedInsights?.actionItems || []).length > 0 && (
                   <div>
                     <span className="font-medium">Action Items:</span>
                     <ul className="mt-1 space-y-1">
-                      {synopsis.personalizedInsights.actionItems.map((item, index) => (
+                      {(synopsis.personalizedInsights?.actionItems || []).map((item, index) => (
                         <li key={index} className="flex items-start gap-2">
                           <ArrowRight className="h-3 w-3 text-indigo-500 mt-0.5 flex-shrink-0" />
                           <span>{item}</span>
