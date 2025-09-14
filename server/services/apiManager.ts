@@ -147,11 +147,11 @@ export class APIManager {
 
   // Method to reset circuit breakers for testing
   resetCircuitBreakers() {
-    for (const [apiName, breaker] of this.circuitBreakers) {
+    Array.from(this.circuitBreakers.entries()).forEach(([apiName, breaker]) => {
       breaker.failures = 0;
       breaker.isOpen = false;
       breaker.lastFailure = 0;
-    }
+    });
   }
 
   async callAPI(apiName: string, endpoint: string, params: Record<string, any> = {}): Promise<APICallResult> {
@@ -203,12 +203,13 @@ export class APIManager {
       
       // Add API key if required
       if (config.keyEnvVar && process.env[config.keyEnvVar]) {
+        const apiKey = process.env[config.keyEnvVar]!; // Non-null assertion since we've checked above
         if (apiName === 'finnhub') {
-          url.searchParams.append('token', process.env[config.keyEnvVar]);
+          url.searchParams.append('token', apiKey);
         } else if (apiName === 'tradingeconomics') {
-          url.searchParams.append('c', process.env[config.keyEnvVar]);
+          url.searchParams.append('c', apiKey);
         } else {
-          url.searchParams.append('api_token', process.env[config.keyEnvVar]);
+          url.searchParams.append('api_token', apiKey);
         }
       } else if (config.keyEnvVar) {
         // API key required but not found
@@ -301,15 +302,16 @@ export class APIManager {
       this.callAPI('tradingeconomics', 'calendar', {
         d1: today,
         d2: tomorrow
-      }),
+      })
+    ];
+
+    // Collect earnings data (using available APIs only)
+    const earningsPromises: Promise<APICallResult>[] = [
       this.callAPI('finnhub', 'earnings', {
         from: today,
         to: tomorrow
       })
     ];
-
-    // Collect earnings data (using available APIs only)
-    const earningsPromises: Promise<APICallResult>[] = [];
 
     // Collect sentiment data
     const sentimentPromises: Promise<APICallResult>[] = [];
@@ -396,7 +398,7 @@ export class APIManager {
   getApiStatus(): Record<string, any> {
     const status: Record<string, any> = {};
     
-    for (const [apiName] of this.apis) {
+    Array.from(this.apis.keys()).forEach(apiName => {
       const limiter = this.rateLimiters.get(apiName);
       const breaker = this.circuitBreakers.get(apiName);
       
@@ -406,7 +408,7 @@ export class APIManager {
         requestsRemaining: limiter ? limiter.limit - limiter.requests.length : 0,
         failures: breaker?.failures || 0
       };
-    }
+    });
 
     return status;
   }

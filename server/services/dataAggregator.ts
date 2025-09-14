@@ -249,18 +249,41 @@ export class DataAggregator {
       
       if (result.source === 'apiNinjas') {
         earnings = result.data || [];
+      } else if (result.source === 'finnhub') {
+        earnings = result.data.earningsCalendar || [];
       }
 
       for (const earning of earnings) {
-        const earningsEvent: EarningsEvent = {
-          symbol: earning.ticker || earning.symbol || '',
-          company: earning.company || earning.companyName || '',
-          reportDate: earning.reportDate || earning.date || '',
-          fiscalPeriod: earning.period || earning.fiscalPeriod || '',
-          estimate: earning.estimate ? parseFloat(earning.estimate) : undefined,
-          actual: earning.actual ? parseFloat(earning.actual) : undefined,
-          surprise: earning.surprise ? parseFloat(earning.surprise) : undefined
-        };
+        let earningsEvent: EarningsEvent;
+        
+        if (result.source === 'finnhub') {
+          // Handle Finnhub earnings calendar format
+          const estimate = earning.epsEstimate ? parseFloat(earning.epsEstimate) : undefined;
+          const actual = earning.epsActual ? parseFloat(earning.epsActual) : undefined;
+          const surprise = (estimate !== undefined && actual !== undefined) ? 
+            parseFloat((actual - estimate).toFixed(4)) : undefined;
+          
+          earningsEvent = {
+            symbol: earning.symbol || '',
+            company: earning.symbol || '', // Finnhub doesn't provide company name in earnings calendar
+            reportDate: earning.date || '',
+            fiscalPeriod: earning.quarter && earning.year ? `Q${earning.quarter} ${earning.year}` : '',
+            estimate,
+            actual,
+            surprise
+          };
+        } else {
+          // Handle other API formats (like apiNinjas)
+          earningsEvent = {
+            symbol: earning.ticker || earning.symbol || '',
+            company: earning.company || earning.companyName || '',
+            reportDate: earning.reportDate || earning.date || '',
+            fiscalPeriod: earning.period || earning.fiscalPeriod || '',
+            estimate: earning.estimate ? parseFloat(earning.estimate) : undefined,
+            actual: earning.actual ? parseFloat(earning.actual) : undefined,
+            surprise: earning.surprise ? parseFloat(earning.surprise) : undefined
+          };
+        }
 
         if (earningsEvent.symbol && earningsEvent.reportDate) {
           processedEarnings.push(earningsEvent);
