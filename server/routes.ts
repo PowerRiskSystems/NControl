@@ -274,8 +274,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { user } = await getCurrentUser(req);
       const { year, month } = req.params;
       
+      // Calculate the correct last day of the month
+      const yearNum = parseInt(year);
+      const monthNum = parseInt(month);
+      const lastDay = new Date(yearNum, monthNum, 0).getDate();
+      
       const startDate = `${year}-${month.padStart(2, '0')}-01`;
-      const endDate = `${year}-${month.padStart(2, '0')}-31`;
+      const endDate = `${year}-${month.padStart(2, '0')}-${lastDay.toString().padStart(2, '0')}`;
       
       const summaries = await storage.getDailySummaries(user.id, startDate, endDate);
       res.json({ summaries });
