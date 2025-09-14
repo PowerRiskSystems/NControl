@@ -106,7 +106,9 @@ export class DataAggregator {
 
   async aggregateMarketData(): Promise<AggregatedData> {
     try {
-      const rawData = await this.apiManager.collectAllData();
+      // Use weekly date range for comprehensive economic calendar coverage
+      const weeklyRange = this.apiManager.getWeeklyDateRange();
+      const rawData = await this.apiManager.collectAllData(weeklyRange);
       
       const news = this.processNews(rawData.news);
       const economic = this.processEconomicEvents(rawData.economic);
@@ -234,9 +236,13 @@ export class DataAggregator {
     return processedEvents
       .sort((a, b) => {
         const impactOrder = { high: 3, medium: 2, low: 1 };
-        return impactOrder[b.impact] - impactOrder[a.impact];
+        // First sort by impact, then by date (upcoming events first)
+        const impactDiff = impactOrder[b.impact] - impactOrder[a.impact];
+        if (impactDiff !== 0) return impactDiff;
+        
+        return new Date(a.date).getTime() - new Date(b.date).getTime();
       })
-      .slice(0, 10);
+      .slice(0, 25); // Increased limit for weekly scope
   }
 
   private processEarnings(earningsData: APICallResult[]): EarningsEvent[] {
