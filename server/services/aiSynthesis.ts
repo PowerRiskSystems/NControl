@@ -12,6 +12,27 @@ interface SynopsisResponse {
     impact: 'high' | 'medium' | 'low';
     description: string;
     upcomingEvents: string[];
+    detailedEvents: Array<{
+      event: string;
+      date: string;
+      time?: string;
+      impact: 'high' | 'medium' | 'low';
+      country: string;
+      forecast?: string;
+      previous?: string;
+      scenarios?: {
+        beat: {
+          threshold: string;
+          marketImpact: string;
+          tradingActions: string[];
+        };
+        miss: {
+          threshold: string;
+          marketImpact: string;
+          tradingActions: string[];
+        };
+      };
+    }>;
   };
   earnings: {
     impact: 'high' | 'medium' | 'low';
@@ -194,6 +215,13 @@ Response Format Requirements:
 - Assess market sentiment based on news and data patterns
 - Consider economic impact levels realistically
 
+Economic Events Analysis:
+- Include ALL major economic events for the day (aim for 6-10 events)
+- Provide detailed beat/miss scenarios for high-impact events only
+- Use specific numerical thresholds based on consensus forecasts
+- Consider Fed policy implications and market positioning
+- Assess cross-asset impacts (bonds, dollar, sectors)
+
 Trading Analysis Guidelines:
 - Focus on short-term (1-5 day) and medium-term (1-4 week) opportunities
 - Identify both bullish and bearish scenarios
@@ -269,7 +297,30 @@ Required JSON Structure:
   "economicEvents": {
     "impact": "high|medium|low",
     "description": "Analysis of economic calendar impact",
-    "upcomingEvents": ["event1", "event2"]
+    "upcomingEvents": ["event1", "event2"],
+    "detailedEvents": [
+      {
+        "event": "Event Name",
+        "date": "YYYY-MM-DD",
+        "time": "HH:MM",
+        "impact": "high|medium|low",
+        "country": "Country",
+        "forecast": "Expected value",
+        "previous": "Previous value",
+        "scenarios": {
+          "beat": {
+            "threshold": "Above X%",
+            "marketImpact": "Detailed reaction description",
+            "tradingActions": ["action1", "action2"]
+          },
+          "miss": {
+            "threshold": "Below X%",
+            "marketImpact": "Detailed reaction description", 
+            "tradingActions": ["action1", "action2"]
+          }
+        }
+      }
+    ]
   },
   "earnings": {
     "impact": "high|medium|low", 
@@ -647,7 +698,28 @@ SECTOR BREAKDOWN:
       economicEvents: {
         impact: data.economic.length > 0 ? 'medium' : 'low',
         description: `${data.economic.length} economic events identified for analysis.`,
-        upcomingEvents: data.economic.slice(0, 3).map(e => e.event)
+        upcomingEvents: data.economic.slice(0, 3).map(e => e.event),
+        detailedEvents: data.economic.slice(0, 8).map(event => ({
+          event: event.event,
+          date: event.date,
+          time: event.time,
+          impact: event.impact,
+          country: event.country,
+          forecast: event.forecast,
+          previous: event.previous,
+          scenarios: event.impact === 'high' ? {
+            beat: {
+              threshold: "Above consensus",
+              marketImpact: "Limited analysis available - check individual sources",
+              tradingActions: ["Monitor initial market reaction", "Assess broader implications"]
+            },
+            miss: {
+              threshold: "Below consensus", 
+              marketImpact: "Limited analysis available - check individual sources",
+              tradingActions: ["Consider defensive positioning", "Watch for sector impacts"]
+            }
+          } : undefined
+        }))
       },
       earnings: {
         impact: data.earnings.length > 0 ? 'medium' : 'low',

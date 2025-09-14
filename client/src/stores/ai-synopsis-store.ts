@@ -35,11 +35,32 @@ interface WeeklyEconomicEvent {
   marketSensitivity: string;
 }
 
-// Daily economic events (original structure)
+// Daily economic events (enhanced structure)
 interface EconomicEvents {
   impact: 'high' | 'medium' | 'low';
   description: string;
   upcomingEvents: string[];
+  detailedEvents?: Array<{
+    event: string;
+    date: string;
+    time?: string;
+    impact: 'high' | 'medium' | 'low';
+    country: string;
+    forecast?: string;
+    previous?: string;
+    scenarios?: {
+      beat: {
+        threshold: string;
+        marketImpact: string;
+        tradingActions: string[];
+      };
+      miss: {
+        threshold: string;
+        marketImpact: string;
+        tradingActions: string[];
+      };
+    };
+  }>;
 }
 
 // Weekly economic events structure

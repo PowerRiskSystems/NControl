@@ -35,7 +35,7 @@ export class APIManager {
   constructor() {
     this.cache = new LRUCache({ 
       max: 1000, 
-      ttl: 15 * 60 * 1000 // 15 minutes
+      ttl: 5 * 60 * 1000 // 5 minutes for better data freshness
     });
     this.initializeAPIs();
   }
@@ -128,8 +128,8 @@ export class APIManager {
     if (!breaker) return false;
 
     if (breaker.isOpen) {
-      // Check if we should try again (5 minutes after last failure)
-      if (Date.now() - breaker.lastFailure > 5 * 60 * 1000) {
+      // Check if we should try again (2 minutes after last failure)
+      if (Date.now() - breaker.lastFailure > 2 * 60 * 1000) {
         breaker.isOpen = false;
         breaker.failures = 0;
       }
@@ -156,7 +156,7 @@ export class APIManager {
       breaker.failures++;
       breaker.lastFailure = Date.now();
       
-      if (breaker.failures >= 5) {
+      if (breaker.failures >= 8) {
         breaker.isOpen = true;
       }
     }
@@ -552,16 +552,15 @@ export class APIManager {
     };
   }
 
-  private extractResults(settledResults: PromiseSettledResult<any>[]): APICallResult[] {
+  private extractResults(settledResults: PromiseSettledResult<APICallResult>[]): APICallResult[] {
     return settledResults
       .map(result => {
-        if (result.status === 'fulfilled') {
-          return Array.isArray(result.value) ? result.value : [result.value];
+        if (result.status === 'fulfilled' && result.value) {
+          return result.value;
         }
-        return [];
+        return null;
       })
-      .flat()
-      .filter(result => result && typeof result === 'object');
+      .filter(result => result !== null) as APICallResult[];
   }
 
   async checkAPIHealth(): Promise<Record<string, { status: string; responseTime?: number; error?: string }>> {
