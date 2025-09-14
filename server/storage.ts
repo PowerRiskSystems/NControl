@@ -76,7 +76,7 @@ export interface IStorage {
   }>;
   
   // AI Synopsis Cache
-  getAiSynopsisCache(userId: string, date: string, personalized?: boolean): Promise<AiSynopsisCache | undefined>;
+  getAiSynopsisCache(userId: string, cacheKey: string, personalized?: boolean): Promise<AiSynopsisCache | undefined>;
   createAiSynopsisCache(cache: InsertAiSynopsisCache & { userId: string }): Promise<AiSynopsisCache>;
   updateAiSynopsisCache(id: string, cache: Partial<InsertAiSynopsisCache>): Promise<AiSynopsisCache | undefined>;
   deleteOldAiSynopsisCache(userId: string, daysOld: number): Promise<void>;
@@ -530,12 +530,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   // AI Synopsis Cache methods
-  async getAiSynopsisCache(userId: string, date: string, personalized = false): Promise<AiSynopsisCache | undefined> {
+  async getAiSynopsisCache(userId: string, cacheKey: string, personalized = false): Promise<AiSynopsisCache | undefined> {
     const result = await db.select()
       .from(aiSynopsisCache)
       .where(and(
         eq(aiSynopsisCache.userId, userId),
-        eq(aiSynopsisCache.date, date),
+        eq(aiSynopsisCache.cacheKey, cacheKey),
         eq(aiSynopsisCache.personalized, personalized)
       ))
       .limit(1);

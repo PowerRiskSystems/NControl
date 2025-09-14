@@ -169,7 +169,7 @@ export const insertImportLogSchema = createInsertSchema(importLogs).omit({
 export const aiSynopsisCache = pgTable("ai_synopsis_cache", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
-  date: date("date").notNull(),
+  cacheKey: varchar("cache_key", { length: 100 }).notNull(), // Changed from date to varchar to support daily/weekly/monthly keys
   synopsisData: jsonb("synopsis_data").notNull(),
   rawData: jsonb("raw_data").notNull(),
   qualityScore: decimal("quality_score", { precision: 3, scale: 2 }).notNull(),

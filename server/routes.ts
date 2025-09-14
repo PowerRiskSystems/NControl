@@ -342,6 +342,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/ai-synopsis/weekly", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser(req);
+      const { 
+        from, 
+        to, 
+        force_refresh = "false", 
+        personalized = "true" 
+      } = req.query;
+      
+      const result = await aiSynopsisOrchestrator.generateWeeklySynopsis(
+        user.id,
+        from as string,
+        to as string,
+        force_refresh === "true",
+        personalized === "true"
+      );
+      
+      res.json(result);
+    } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
+      console.error("Weekly AI synopsis generation failed:", error);
+      res.status(500).json({ 
+        message: "Failed to generate weekly AI synopsis",
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
   app.get("/api/ai-synopsis/preferences", async (req, res) => {
     try {
       const { user } = await getCurrentUser(req);
