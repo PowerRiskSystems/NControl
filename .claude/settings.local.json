@@ -25,7 +25,10 @@
       "Bash(PORT=3001 MARKETAUX_API_KEY='YjZy6jzx42OVZDa8GMmwXa9lYFZeLlMl6znh7mja' FINNHUB_API_KEY='d31k141r01qsprr1c3bgd31k141r01qsprr1c3c0' npm run dev)",
       "Bash(PORT=3001 npm run dev)",
       "WebSearch",
-      "Bash(tsx test-market-data.js:*)"
+      "Bash(tsx test-market-data.js:*)",
+      "Bash(PORT=3002 npm run dev)",
+      "Bash(rm:*)",
+      "Bash(npx drizzle-kit:*)"
     ],
     "deny": [],
     "ask": []

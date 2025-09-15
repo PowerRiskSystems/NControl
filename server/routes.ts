@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { getStorage } from "./storage";
 import { insertTradeSchema, insertUserSchema } from "@shared/schema";
-import { aiSynopsisOrchestrator } from "./services/aiSynopsisOrchestrator";
+import { aiResearchService } from "./services/aiResearchService";
 import { z } from "zod";
 
 // Custom error types for authentication
@@ -326,15 +326,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/ai-synopsis/daily", async (req, res) => {
     try {
       const { user } = await getCurrentUser(req);
-      const { force_refresh = "false", personalized = "true" } = req.query;
+      const { force_refresh = "false" } = req.query;
       
-      const result = await aiSynopsisOrchestrator.generateDailySynopsis(
+      const synopsis = await aiResearchService.generateDailySynopsis(
         user.id,
-        force_refresh === "true",
-        personalized === "true"
+        force_refresh === "true"
       );
       
-      res.json(result);
+      res.json({
+        synopsis,
+        metadata: {
+          cached: false,
+          qualityScore: synopsis.qualityScore,
+          sources: ['AI Research Agent'],
+          generatedAt: synopsis.timestamp,
+          dataFreshness: 'current'
+        }
+      });
     } catch (error) {
       if (error instanceof AuthError) {
         return res.status(401).json({ message: error.message });
@@ -357,15 +365,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         personalized = "true" 
       } = req.query;
       
-      const result = await aiSynopsisOrchestrator.generateWeeklySynopsis(
-        user.id,
-        from as string,
-        to as string,
-        force_refresh === "true",
-        personalized === "true"
-      );
-      
-      res.json(result);
+      // Weekly synopsis not implemented in simplified version
+      res.status(501).json({ message: "Weekly synopsis not available in this version" });
     } catch (error) {
       if (error instanceof AuthError) {
         return res.status(401).json({ message: error.message });
@@ -381,7 +382,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/ai-synopsis/preferences", async (req, res) => {
     try {
       const { user } = await getCurrentUser(req);
-      const preferences = await aiSynopsisOrchestrator.getUserPreferences(user.id);
+      const preferences = await aiResearchService.getUserPreferences(user.id);
       res.json({ preferences });
     } catch (error) {
       if (error instanceof AuthError) {
@@ -394,7 +395,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/ai-synopsis/preferences", async (req, res) => {
     try {
       const { user } = await getCurrentUser(req);
-      const preferences = await aiSynopsisOrchestrator.updateUserPreferences(user.id, req.body);
+      const preferences = await aiResearchService.updateUserPreferences(user.id, req.body);
       res.json({ preferences });
     } catch (error) {
       if (error instanceof AuthError) {
@@ -404,83 +405,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/ai-synopsis/health", async (req, res) => {
-    try {
-      const healthData = await aiSynopsisOrchestrator.getApiHealth();
-      res.json(healthData);
-    } catch (error) {
-      res.status(500).json({ 
-        message: "Failed to get API health status",
-        error: error instanceof Error ? error.message : "Unknown error"
-      });
-    }
-  });
 
-  app.post("/api/ai-synopsis/reset", async (req, res) => {
-    try {
-      const result = await aiSynopsisOrchestrator.resetApiCircuitBreakers();
-      res.json(result);
-    } catch (error) {
-      res.status(500).json({ 
-        message: "Failed to reset circuit breakers",
-        error: error instanceof Error ? error.message : "Unknown error"
-      });
-    }
-  });
-
-  app.get("/api/ai-synopsis/history", async (req, res) => {
-    try {
-      const { user } = await getCurrentUser(req);
-      const { days = "7" } = req.query;
-      
-      const history = await aiSynopsisOrchestrator.getSynopsisHistory(
-        user.id,
-        parseInt(days as string)
-      );
-      
-      res.json({ history });
-    } catch (error) {
-      if (error instanceof AuthError) {
-        return res.status(401).json({ message: error.message });
-      }
-      res.status(500).json({ message: "Failed to get synopsis history" });
-    }
-  });
-
-  // Market data routes
-  app.get("/api/market-data", async (req, res) => {
-    try {
-      const { dataAggregator } = await import('./services/dataAggregator');
-      const aggregatedData = await dataAggregator.aggregateMarketData();
-      res.json(aggregatedData);
-    } catch (error) {
-      console.error("Failed to get market data:", error);
-      res.status(500).json({ 
-        message: "Failed to get market data",
-        error: error instanceof Error ? error.message : "Unknown error"
-      });
-    }
-  });
-
-  app.get("/api/economic-events", async (req, res) => {
-    try {
-      const { dataAggregator } = await import('./services/dataAggregator');
-      const aggregatedData = await dataAggregator.aggregateMarketData();
-      
-      // Return economic events data
-      res.json({
-        economic: aggregatedData.economic,
-        allEconomicEvents: aggregatedData.allEconomicEvents,
-        metadata: aggregatedData.metadata
-      });
-    } catch (error) {
-      console.error("Failed to get economic events:", error);
-      res.status(500).json({ 
-        message: "Failed to get economic events",
-        error: error instanceof Error ? error.message : "Unknown error"
-      });
-    }
-  });
 
   const httpServer = createServer(app);
   return httpServer;

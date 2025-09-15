@@ -4,13 +4,9 @@ import { eq, desc, and, between, sql, inArray } from "drizzle-orm";
 import crypto from "crypto";
 import { 
   users, trades, strategyTags, strategyCombinations, dailySummaries, importLogs,
-  aiSynopsisCache, aiSynopsisPreferences, apiCallLogs,
   type User, type InsertUser, type Trade, type InsertTrade,
   type StrategyTag, type InsertStrategyTag, type StrategyCombination,
-  type DailySummary, type ImportLog, type InsertImportLog,
-  type AiSynopsisCache, type InsertAiSynopsisCache,
-  type AiSynopsisPreferences, type InsertAiSynopsisPreferences,
-  type ApiCallLog, type InsertApiCallLog
+  type DailySummary, type ImportLog, type InsertImportLog
 } from "@shared/schema";
 
 if (!process.env.DATABASE_URL) {
@@ -75,19 +71,7 @@ export interface IStorage {
     bestStrategy: string | null;
   }>;
   
-  // AI Synopsis Cache
-  getAiSynopsisCache(userId: string, cacheKey: string, personalized?: boolean): Promise<AiSynopsisCache | undefined>;
-  createAiSynopsisCache(cache: InsertAiSynopsisCache & { userId: string }): Promise<AiSynopsisCache>;
-  updateAiSynopsisCache(id: string, cache: Partial<InsertAiSynopsisCache>): Promise<AiSynopsisCache | undefined>;
-  deleteOldAiSynopsisCache(userId: string, daysOld: number): Promise<void>;
-  
-  // AI Synopsis Preferences
-  getAiSynopsisPreferences(userId: string): Promise<AiSynopsisPreferences | undefined>;
-  createOrUpdateAiSynopsisPreferences(userId: string, preferences: InsertAiSynopsisPreferences): Promise<AiSynopsisPreferences>;
-  
-  // API Call Logs
-  createApiCallLog(log: InsertApiCallLog): Promise<ApiCallLog>;
-  getApiCallStats(apiName?: string, hours?: number): Promise<{ total: number; success: number; avgResponseTime: number }>;
+  // Simplified AI Synopsis - no storage methods needed, handled by service directly
 }
 
 export class DatabaseStorage implements IStorage {
@@ -529,99 +513,6 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  // AI Synopsis Cache methods
-  async getAiSynopsisCache(userId: string, cacheKey: string, personalized = false): Promise<AiSynopsisCache | undefined> {
-    const result = await db.select()
-      .from(aiSynopsisCache)
-      .where(and(
-        eq(aiSynopsisCache.userId, userId),
-        eq(aiSynopsisCache.cacheKey, cacheKey),
-        eq(aiSynopsisCache.personalized, personalized)
-      ))
-      .limit(1);
-    return result[0];
-  }
-
-  async createAiSynopsisCache(cache: InsertAiSynopsisCache & { userId: string }): Promise<AiSynopsisCache> {
-    const result = await db.insert(aiSynopsisCache).values(cache).returning();
-    return result[0];
-  }
-
-  async updateAiSynopsisCache(id: string, cache: Partial<InsertAiSynopsisCache>): Promise<AiSynopsisCache | undefined> {
-    const result = await db.update(aiSynopsisCache)
-      .set({ ...cache, updatedAt: sql`NOW()` })
-      .where(eq(aiSynopsisCache.id, id))
-      .returning();
-    return result[0];
-  }
-
-  async deleteOldAiSynopsisCache(userId: string, daysOld: number): Promise<void> {
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - daysOld);
-    
-    await db.delete(aiSynopsisCache)
-      .where(and(
-        eq(aiSynopsisCache.userId, userId),
-        sql`${aiSynopsisCache.createdAt} < ${cutoffDate.toISOString()}`
-      ));
-  }
-
-  // AI Synopsis Preferences methods
-  async getAiSynopsisPreferences(userId: string): Promise<AiSynopsisPreferences | undefined> {
-    const result = await db.select()
-      .from(aiSynopsisPreferences)
-      .where(eq(aiSynopsisPreferences.userId, userId))
-      .limit(1);
-    return result[0];
-  }
-
-  async createOrUpdateAiSynopsisPreferences(userId: string, preferences: InsertAiSynopsisPreferences): Promise<AiSynopsisPreferences> {
-    const existing = await this.getAiSynopsisPreferences(userId);
-    
-    if (existing) {
-      const result = await db.update(aiSynopsisPreferences)
-        .set({ ...preferences, updatedAt: sql`NOW()` })
-        .where(eq(aiSynopsisPreferences.userId, userId))
-        .returning();
-      return result[0];
-    } else {
-      const result = await db.insert(aiSynopsisPreferences)
-        .values({ ...preferences, userId })
-        .returning();
-      return result[0];
-    }
-  }
-
-  // API Call Logs methods
-  async createApiCallLog(log: InsertApiCallLog): Promise<ApiCallLog> {
-    const result = await db.insert(apiCallLogs).values(log).returning();
-    return result[0];
-  }
-
-  async getApiCallStats(apiName?: string, hours = 24): Promise<{ total: number; success: number; avgResponseTime: number }> {
-    const cutoffTime = new Date();
-    cutoffTime.setHours(cutoffTime.getHours() - hours);
-    
-    const whereConds = [sql`${apiCallLogs.timestamp} >= ${cutoffTime.toISOString()}`];
-    if (apiName) {
-      whereConds.push(eq(apiCallLogs.apiName, apiName));
-    }
-    const conditions = and(...whereConds);
-
-    const result = await db.select({
-      total: sql<number>`COUNT(*)`,
-      success: sql<number>`COUNT(CASE WHEN ${apiCallLogs.success} = true THEN 1 END)`,
-      avgResponseTime: sql<number>`AVG(${apiCallLogs.responseTimeMs})`
-    })
-    .from(apiCallLogs)
-    .where(conditions);
-
-    return {
-      total: Number(result[0]?.total || 0),
-      success: Number(result[0]?.success || 0),
-      avgResponseTime: Number(result[0]?.avgResponseTime || 0)
-    };
-  }
 }
 
 // Use database storage exclusively - no fallback
