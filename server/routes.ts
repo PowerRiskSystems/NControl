@@ -447,6 +447,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Market data routes
+  app.get("/api/market-data", async (req, res) => {
+    try {
+      const { dataAggregator } = await import('./services/dataAggregator');
+      const aggregatedData = await dataAggregator.aggregateMarketData();
+      res.json(aggregatedData);
+    } catch (error) {
+      console.error("Failed to get market data:", error);
+      res.status(500).json({ 
+        message: "Failed to get market data",
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  app.get("/api/economic-events", async (req, res) => {
+    try {
+      const { dataAggregator } = await import('./services/dataAggregator');
+      const aggregatedData = await dataAggregator.aggregateMarketData();
+      
+      // Return economic events data
+      res.json({
+        economic: aggregatedData.economic,
+        allEconomicEvents: aggregatedData.allEconomicEvents,
+        metadata: aggregatedData.metadata
+      });
+    } catch (error) {
+      console.error("Failed to get economic events:", error);
+      res.status(500).json({ 
+        message: "Failed to get economic events",
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

@@ -54,6 +54,8 @@ export interface AggregatedData {
     dataFreshness: string;
     lastUpdated: string;
   };
+  // For weekly synopsis - includes all economic events regardless of country
+  allEconomicEvents?: EconomicEvent[];
 }
 
 export class DataAggregator {
@@ -77,20 +79,22 @@ export class DataAggregator {
       
       const news = this.processNews(rawData.news);
       const economic = this.processEconomicEvents(rawData.economic);
+      const allEconomicEvents = this.processAllEconomicEvents(rawData.economic);
       const earnings = this.processEarnings(rawData.earnings);
       const sentiment = this.processSentiment(rawData.sentiment);
       const metadata = this.generateMetadata(rawData);
 
-      console.log(`Processed data counts: news=${news.length}, economic=${economic.length}, earnings=${earnings.length}, sentiment=${sentiment.length}`);
+      console.log(`Processed data counts: news=${news.length}, economic=${economic.length}, allEconomic=${allEconomicEvents.length}, earnings=${earnings.length}, sentiment=${sentiment.length}`);
       
       return {
-        news: [],
+        news,
         economic,
-        earnings: [],
-        sentiment: [],
+        earnings,
+        sentiment,
+        allEconomicEvents,
         metadata: {
           ...metadata,
-          dataFreshness: economic.length > 0 ? 'real-time' : 'sparse'
+          dataFreshness: news.length > 0 || economic.length > 0 || allEconomicEvents.length > 0 || earnings.length > 0 ? 'real-time' : 'sparse'
         }
       };
     } catch (error) {
@@ -101,6 +105,7 @@ export class DataAggregator {
         economic: [],
         earnings: [],
         sentiment: [],
+        allEconomicEvents: [],
         metadata: {
           totalSources: 0,
           successfulSources: 0,
@@ -212,7 +217,7 @@ export class DataAggregator {
           currency: this.extractCurrency(event, result.source)
         };
 
-        // Only include US economic events
+        // Filter to US events for daily synopsis
         if (economicEvent.event && economicEvent.date && this.isUSEvent(economicEvent)) {
           processedEvents.push(economicEvent);
         }
@@ -229,6 +234,74 @@ export class DataAggregator {
         return new Date(a.date).getTime() - new Date(b.date).getTime();
       })
       .slice(0, 25); // Increased limit for weekly scope
+  }
+
+  private processAllEconomicEvents(economicData: APICallResult[]): EconomicEvent[] {
+    const processedEvents: EconomicEvent[] = [];
+    const seenEvents = new Set<string>();
+
+    console.log(`Processing all economic events from ${economicData.length} sources`);
+
+    // Sort by priority: trading economics first, then others
+    const sortedData = economicData.sort((a, b) => {
+      if (a.source === 'tradingeconomics') return -1;
+      if (b.source === 'tradingeconomics') return 1;
+      return 0;
+    });
+
+    for (const result of sortedData) {
+      console.log(`All Events - Source: ${result.source}, Success: ${result.success}, Data length: ${Array.isArray(result.data) ? result.data.length : 'not array'}`);
+      
+      if (!result.success || !result.data) continue;
+
+      let events: any[] = [];
+      
+      if (result.source === 'tradingeconomics') {
+        events = result.data || [];
+        console.log(`All Trading Economics events: ${events.length}`);
+      } else if (result.source === 'finnhub') {
+        events = result.data.earningsCalendar || [];
+      } else if (result.source === 'fmp') {
+        events = result.data || [];
+      } else {
+        events = result.data || [];
+      }
+
+      for (const event of events) {
+        const eventKey = this.generateEventKey(event, result.source);
+        
+        if (seenEvents.has(eventKey)) continue;
+        seenEvents.add(eventKey);
+
+        const economicEvent: EconomicEvent = {
+          event: this.extractEventName(event, result.source),
+          country: this.extractCountry(event, result.source),
+          date: this.extractEventDate(event, result.source),
+          time: this.extractEventTime(event, result.source),
+          impact: this.extractImpact(event, result.source),
+          forecast: this.extractForecast(event, result.source),
+          previous: this.extractPrevious(event, result.source),
+          actual: this.extractActual(event, result.source),
+          currency: this.extractCurrency(event, result.source)
+        };
+
+        // Include all events with valid data (no country filtering)
+        if (economicEvent.event && economicEvent.date) {
+          processedEvents.push(economicEvent);
+        }
+      }
+    }
+
+    return processedEvents
+      .sort((a, b) => {
+        const impactOrder = { high: 3, medium: 2, low: 1 };
+        // First sort by impact, then by date (upcoming events first)
+        const impactDiff = impactOrder[b.impact] - impactOrder[a.impact];
+        if (impactDiff !== 0) return impactDiff;
+        
+        return new Date(a.date).getTime() - new Date(b.date).getTime();
+      })
+      .slice(0, 50); // Larger limit for comprehensive weekly view
   }
 
   private processEarnings(earningsData: APICallResult[]): EarningsEvent[] {
@@ -475,21 +548,33 @@ export class DataAggregator {
   }
 
   private isUSEvent(event: EconomicEvent): boolean {
-    // Filter to only US events
+    // Filter to only US events with more flexible matching
     const country = event.country.toLowerCase();
     const eventName = event.event.toLowerCase();
     
-    return country === 'us' || 
-           country === 'usa' || 
-           country === 'united states' ||
-           // Include Federal Reserve events regardless of country field
-           eventName.includes('fed') ||
-           eventName.includes('federal') ||
-           eventName.includes('fomc') ||
-           eventName.includes('nonfarm') ||
-           eventName.includes('unemployment') && country === 'united states' ||
-           eventName.includes('inflation') && country === 'united states' ||
-           eventName.includes('gdp') && country === 'united states';
+    // Direct country matches
+    if (country === 'us' || country === 'usa' || country === 'united states') {
+      return true;
+    }
+    
+    // US-specific economic indicators regardless of country field
+    const usKeywords = [
+      'fed', 'federal', 'fomc', 'nonfarm', 'payroll', 'unemployment rate',
+      'cpi', 'ppi', 'pce', 'retail sales', 'jobless claims', 'gdp',
+      'consumer confidence', 'housing starts', 'existing home sales',
+      'new home sales', 'durable goods', 'industrial production',
+      'manufacturing pmi', 'services pmi', 'ism', 'philadelphia fed'
+    ];
+    
+    // Major central bank events that affect US markets
+    const globalKeywords = [
+      'ecb', 'lagarde', 'powell', 'yellen', 'draghi'
+    ];
+    
+    return usKeywords.some(keyword => eventName.includes(keyword)) ||
+           globalKeywords.some(keyword => eventName.includes(keyword)) ||
+           // If no country specified, assume US for major indicators
+           (!country || country === '');
   }
 
   private isUpcomingEarning(reportDate: string, today: Date, maxDate: Date): boolean {

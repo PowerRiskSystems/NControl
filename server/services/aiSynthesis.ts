@@ -470,7 +470,8 @@ Common Strategies: ${commonStrategies.join(', ')}`;
     tradingHistory?: Trade[]
   ): string {
     const newsSection = this.formatNewsData(data.news);
-    const economicSection = this.formatWeeklyEconomicData(data.economic);
+    // Use allEconomicEvents for comprehensive weekly view
+    const economicSection = this.formatWeeklyEconomicData(data.allEconomicEvents || data.economic);
     const earningsSection = this.formatWeeklyEarningsData(data.earnings);
     const sentimentSection = this.formatSentimentData(data.sentiment);
     const personalizationSection = this.formatPersonalizationData(preferences, tradingHistory);
@@ -634,14 +635,48 @@ SECTOR BREAKDOWN:
 
   private parseWeeklyResponse(rawResponse: string): WeeklySynopsisResponse {
     try {
-      const parsed = JSON.parse(rawResponse);
+      // Try to fix incomplete JSON by adding missing closing braces
+      let cleanedResponse = rawResponse.trim();
       
-      // Validate required fields for weekly response
-      const required = ['marketEnvironment', 'economicEvents', 'earnings', 'tradingRecommendations'];
-      for (const field of required) {
-        if (!parsed[field]) {
-          throw new Error(`Missing required field: ${field}`);
-        }
+      // Count opening and closing braces to detect incomplete JSON
+      const openBraces = (cleanedResponse.match(/\{/g) || []).length;
+      const closeBraces = (cleanedResponse.match(/\}/g) || []).length;
+      
+      if (openBraces > closeBraces) {
+        console.log('Detected incomplete JSON response, attempting to fix...');
+        // Add missing closing braces
+        cleanedResponse += '}'.repeat(openBraces - closeBraces);
+      }
+      
+      const parsed = JSON.parse(cleanedResponse);
+      
+      // Validate and provide defaults for required fields
+      if (!parsed.marketEnvironment) {
+        parsed.marketEnvironment = {
+          sentiment: 'neutral',
+          description: 'Market analysis incomplete',
+          keyFactors: ['Incomplete AI response'],
+          marketRegime: 'neutral',
+          regimeDescription: 'Analysis incomplete'
+        };
+      }
+      
+      if (!parsed.economicEvents) {
+        parsed.economicEvents = [];
+      }
+      
+      if (!parsed.earnings) {
+        parsed.earnings = [];
+      }
+      
+      if (!parsed.tradingRecommendations) {
+        parsed.tradingRecommendations = {
+          weeklyFocus: ['Analysis incomplete'],
+          keyLevels: ['Analysis incomplete'],
+          riskFactors: ['Incomplete AI response'],
+          opportunities: ['Analysis incomplete'],
+          hedgingStrategies: ['Analysis incomplete']
+        };
       }
 
       // Validate market environment has regime info
@@ -652,7 +687,7 @@ SECTOR BREAKDOWN:
 
       return parsed as WeeklySynopsisResponse;
     } catch (error) {
-      console.error('Failed to parse weekly AI response:', rawResponse);
+      console.error('Failed to parse weekly AI response:', rawResponse.substring(0, 500) + '...');
       throw new Error('Invalid weekly AI response format');
     }
   }
@@ -761,7 +796,8 @@ SECTOR BREAKDOWN:
     const sentiment = this.determineFallbackSentiment(data);
     
     // Return minimal economic events without scenarios when AI is unavailable
-    const economicEvents = data.economic.slice(0, 8).map(event => ({
+    // Use allEconomicEvents for comprehensive weekly view
+    const economicEvents = (data.allEconomicEvents || data.economic).slice(0, 8).map(event => ({
       event: event.event,
       date: event.date,
       time: event.time,
