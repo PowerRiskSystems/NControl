@@ -59,48 +59,13 @@ export interface AggregatedData {
 export class DataAggregator {
   constructor(private apiManager: APIManager) {}
 
-  // Fallback data for when APIs fail
+  // No fallback data - return empty data when APIs fail
   private getFallbackData(): { news: NewsItem[]; economic: EconomicEvent[]; earnings: EarningsEvent[]; sentiment: SentimentData[] } {
     return {
-      news: [
-        {
-          title: "Market Opens Mixed as Investors Await Economic Data",
-          description: "Major indices show mixed performance in early trading as investors focus on upcoming economic indicators.",
-          source: "Market Analysis",
-          publishedAt: new Date().toISOString(),
-          url: "#",
-          sentiment: "neutral",
-          impact: "medium"
-        },
-        {
-          title: "Tech Stocks Show Resilience Amid Market Volatility",
-          description: "Technology sector continues to demonstrate strength despite broader market uncertainties.",
-          source: "Market Analysis",
-          publishedAt: new Date(Date.now() - 3600000).toISOString(),
-          url: "#",
-          sentiment: "positive",
-          impact: "medium"
-        }
-      ],
-      economic: [
-        {
-          event: "Consumer Price Index",
-          country: "US",
-          date: new Date().toISOString().split('T')[0],
-          impact: "high",
-          currency: "USD"
-        }
-      ],
+      news: [],
+      economic: [],
       earnings: [],
-      sentiment: [
-        {
-          symbol: "SPY",
-          sentiment: 0.15,
-          positivePercent: 55,
-          negativePercent: 30,
-          neutralPercent: 15
-        }
-      ]
+      sentiment: []
     };
   }
 
@@ -116,30 +81,31 @@ export class DataAggregator {
       const sentiment = this.processSentiment(rawData.sentiment);
       const metadata = this.generateMetadata(rawData);
 
-      // If we got very little data, supplement with fallback
-      const fallbackData = this.getFallbackData();
+      console.log(`Processed data counts: news=${news.length}, economic=${economic.length}, earnings=${earnings.length}, sentiment=${sentiment.length}`);
       
       return {
-        news: news.length > 0 ? news : fallbackData.news,
-        economic: economic.length > 0 ? economic : fallbackData.economic,
-        earnings: earnings.length > 0 ? earnings : fallbackData.earnings,
-        sentiment: sentiment.length > 0 ? sentiment : fallbackData.sentiment,
+        news,
+        economic,
+        earnings,
+        sentiment,
         metadata: {
           ...metadata,
-          dataFreshness: news.length > 0 ? 'real-time' : 'fallback'
+          dataFreshness: economic.length > 0 ? 'real-time' : 'sparse'
         }
       };
     } catch (error) {
-      console.warn('API aggregation failed, using fallback data:', error);
-      const fallbackData = this.getFallbackData();
+      console.warn('API aggregation failed, returning empty data:', error);
       
       return {
-        ...fallbackData,
+        news: [],
+        economic: [],
+        earnings: [],
+        sentiment: [],
         metadata: {
           totalSources: 0,
           successfulSources: 0,
-          qualityScore: 0.3,
-          dataFreshness: 'fallback',
+          qualityScore: 0,
+          dataFreshness: 'failed',
           lastUpdated: new Date().toISOString()
         }
       };
@@ -198,15 +164,34 @@ export class DataAggregator {
     const processedEvents: EconomicEvent[] = [];
     const seenEvents = new Set<string>();
 
-    for (const result of economicData) {
+    console.log(`Processing ${economicData.length} economic data sources`);
+
+    // Sort by priority: trading economics first, then others
+    const sortedData = economicData.sort((a, b) => {
+      if (a.source === 'tradingeconomics') return -1;
+      if (b.source === 'tradingeconomics') return 1;
+      return 0;
+    });
+
+    for (const result of sortedData) {
+      console.log(`Source: ${result.source}, Success: ${result.success}, Data length: ${Array.isArray(result.data) ? result.data.length : 'not array'}`);
+      
       if (!result.success || !result.data) continue;
 
       let events: any[] = [];
       
       if (result.source === 'tradingeconomics') {
         events = result.data || [];
+        console.log(`Trading Economics events: ${events.length}`);
+        if (events.length > 0) {
+          console.log('First event:', JSON.stringify(events[0], null, 2));
+        }
       } else if (result.source === 'finnhub') {
         events = result.data.earningsCalendar || [];
+      } else if (result.source === 'fmp') {
+        events = result.data || [];
+      } else {
+        events = result.data || [];
       }
 
       for (const event of events) {

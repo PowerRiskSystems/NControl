@@ -35,68 +35,113 @@ export class APIManager {
   constructor() {
     this.cache = new LRUCache({ 
       max: 1000, 
-      ttl: 5 * 60 * 1000 // 5 minutes for better data freshness
+      ttl: 2 * 60 * 1000 // Reduced to 2 minutes for fresher data
     });
     this.initializeAPIs();
   }
 
   private initializeAPIs() {
-    // Reliable Free APIs and Mock Data Fallbacks
+    // Configure multiple API sources for maximum data coverage
     
-    // Mock API for development/demo (always works)
-    this.registerAPI('mock', {
-      baseURL: 'mock://internal',
-      keyEnvVar: '', // No API key required
-      rateLimit: { requests: 1000, windowMs: 60 * 60 * 1000 },
+    // MarketAux - News and market data (priority 1 - we have key)  
+    this.registerAPI('marketaux', {
+      baseURL: 'https://api.marketaux.com',
+      keyEnvVar: 'MARKETAUX_API_KEY',
+      rateLimit: { requests: 100, windowMs: 24 * 60 * 60 * 1000 },
       priority: 1,
-      timeout: 1000,
+      timeout: 10000,
       endpoints: {
-        news: '/news',
-        economic: '/economic',
-        earnings: '/earnings'
+        news: '/v1/news/all'
       }
     });
 
-    // Alpha Vantage - with demo fallback
+    // Finnhub - Stock data, news, earnings (priority 2 - we have key)
+    this.registerAPI('finnhub', {
+      baseURL: 'https://finnhub.io',
+      keyEnvVar: 'FINNHUB_API_KEY',
+      rateLimit: { requests: 60, windowMs: 60 * 1000 }, // 60 calls per minute
+      priority: 2,
+      timeout: 10000,
+      endpoints: {
+        news: '/api/v1/news',
+        earnings: '/api/v1/calendar/earnings'
+        // Note: economic calendar requires premium subscription
+      }
+    });
+
+    // Alpha Vantage - News sentiment (priority 3 - free with demo key)
     this.registerAPI('alphavantage', {
       baseURL: 'https://www.alphavantage.co/query',
       keyEnvVar: 'ALPHA_VANTAGE_API_KEY',
       rateLimit: { requests: 25, windowMs: 24 * 60 * 60 * 1000 },
-      priority: 2,
-      timeout: 10000,
-      endpoints: {
-        news: '',
-        economic: ''
-      }
-    });
-
-    // FMP - Free tier (public endpoints)
-    this.registerAPI('fmp', {
-      baseURL: 'https://financialmodelingprep.com/api/v3',
-      keyEnvVar: 'FMP_API_KEY',
-      rateLimit: { requests: 100, windowMs: 24 * 60 * 60 * 1000 },
       priority: 3,
       timeout: 10000,
       endpoints: {
-        earnings: '/earning_calendar',
-        economic: '/economic_calendar'
+        news: ''
       }
     });
 
-    // Yahoo Finance RSS (no key required)
+    // Financial Modeling Prep - Economic calendar and earnings (priority 4 - free tier)
+    this.registerAPI('fmp', {
+      baseURL: 'https://financialmodelingprep.com',
+      keyEnvVar: 'FMP_API_KEY',
+      rateLimit: { requests: 250, windowMs: 24 * 60 * 60 * 1000 },
+      priority: 4,
+      timeout: 10000,
+      endpoints: {
+        earnings: '/api/v3/earning_calendar',
+        economic: '/api/v3/economic_calendar'
+      }
+    });
+
+    // Trading Economics - Economic calendar (priority 5 - free endpoints available)
+    this.registerAPI('tradingeconomics', {
+      baseURL: 'https://api.tradingeconomics.com',
+      keyEnvVar: 'TRADING_ECONOMICS_API_KEY', // Optional
+      rateLimit: { requests: 100, windowMs: 60 * 60 * 1000 },
+      priority: 5,
+      timeout: 10000,
+      endpoints: {
+        economic: '/calendar'
+      }
+    });
+
+    // Yahoo Finance RSS - Free news (priority 6)
     this.registerAPI('yahoo_rss', {
       baseURL: 'https://feeds.finance.yahoo.com/rss/2.0',
       keyEnvVar: '', // No API key required
       rateLimit: { requests: 100, windowMs: 60 * 60 * 1000 },
-      priority: 4,
+      priority: 6,
       timeout: 8000,
       endpoints: {
         news: '/headline'
       }
     });
 
-    // Note: Implemented mock fallbacks to ensure data is always available
-    // Real APIs will be used when available, with graceful fallback to mock data
+    // Polygon.io - Free tier for basic market data (priority 7)
+    this.registerAPI('polygon', {
+      baseURL: 'https://api.polygon.io',
+      keyEnvVar: 'POLYGON_API_KEY',
+      rateLimit: { requests: 5, windowMs: 60 * 1000 }, // 5 calls per minute on free tier
+      priority: 7,
+      timeout: 10000,
+      endpoints: {
+        news: '/v2/reference/news'
+      }
+    });
+
+    // Alpha Vantage Economic Indicators - Free (priority 8)
+    this.registerAPI('alphavantage_economic', {
+      baseURL: 'https://www.alphavantage.co/query',
+      keyEnvVar: 'ALPHA_VANTAGE_API_KEY',
+      rateLimit: { requests: 25, windowMs: 24 * 60 * 60 * 1000 },
+      priority: 8,
+      timeout: 10000,
+      endpoints: {
+        economic: ''
+      }
+    });
+
   }
 
   private registerAPI(name: string, config: APIConfig) {
@@ -156,14 +201,18 @@ export class APIManager {
       breaker.failures++;
       breaker.lastFailure = Date.now();
       
-      if (breaker.failures >= 8) {
+      // More lenient for Trading Economics - our main economic data source
+      const threshold = apiName === 'tradingeconomics' ? 15 : 8;
+      if (breaker.failures >= threshold) {
         breaker.isOpen = true;
+        console.log(`Circuit breaker opened for ${apiName} after ${breaker.failures} failures`);
       }
     }
   }
 
   // Method to reset circuit breakers for testing
   resetCircuitBreakers() {
+    console.log('Resetting all circuit breakers');
     Array.from(this.circuitBreakers.entries()).forEach(([apiName, breaker]) => {
       breaker.failures = 0;
       breaker.isOpen = false;
@@ -210,10 +259,6 @@ export class APIManager {
       };
     }
 
-    // Handle mock API immediately
-    if (apiName === 'mock') {
-      return this.handleMockAPI(endpoint, params);
-    }
 
     // Check rate limiting
     if (this.isRateLimited(apiName)) {
@@ -249,20 +294,33 @@ export class APIManager {
     const startTime = Date.now();
     
     try {
-      const url = new URL(config.endpoints[endpoint] || endpoint, config.baseURL);
+      const endpointPath = config.endpoints[endpoint] || endpoint;
+      const url = new URL(endpointPath, config.baseURL);
       
-      // Add API key if required
+      // Add API key based on API type
       if (config.keyEnvVar && process.env[config.keyEnvVar] && process.env[config.keyEnvVar] !== 'demo') {
         const apiKey = process.env[config.keyEnvVar]!;
-        if (apiName === 'alphavantage') {
+        
+        if (apiName === 'marketaux') {
+          url.searchParams.append('api_token', apiKey);
+        } else if (apiName === 'finnhub') {
+          url.searchParams.append('token', apiKey);
+        } else if (apiName === 'alphavantage' || apiName === 'alphavantage_economic') {
           url.searchParams.append('apikey', apiKey);
         } else if (apiName === 'fmp') {
+          url.searchParams.append('apikey', apiKey);
+        } else if (apiName === 'tradingeconomics') {
+          url.searchParams.append('c', apiKey);
+        } else if (apiName === 'polygon') {
           url.searchParams.append('apikey', apiKey);
         } else {
           url.searchParams.append('apikey', apiKey);
         }
       } else if (apiName === 'alphavantage') {
         // Use demo key for Alpha Vantage
+        url.searchParams.append('apikey', 'demo');
+      } else if (apiName === 'fmp') {
+        // Use demo key for FMP
         url.searchParams.append('apikey', 'demo');
       }
 
@@ -320,163 +378,6 @@ export class APIManager {
     }
   }
 
-  private handleMockAPI(endpoint: string, params: Record<string, any>): APICallResult {
-    const today = new Date();
-    const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
-    
-    let mockData: any;
-    
-    if (endpoint === 'economic' || endpoint === '/economic') {
-      // Mock economic calendar data
-      mockData = [
-        {
-          event: "Consumer Price Index (MoM)",
-          country: "United States",
-          date: today.toISOString().split('T')[0],
-          time: "08:30",
-          impact: "High",
-          forecast: "0.2%",
-          previous: "0.3%",
-          actual: null
-        },
-        {
-          event: "Federal Reserve Interest Rate Decision",
-          country: "United States", 
-          date: today.toISOString().split('T')[0],
-          time: "14:00",
-          impact: "High",
-          forecast: "5.25%",
-          previous: "5.25%",
-          actual: null
-        },
-        {
-          event: "Non-Farm Payrolls",
-          country: "United States",
-          date: tomorrow.toISOString().split('T')[0],
-          time: "08:30",
-          impact: "High",
-          forecast: "185K",
-          previous: "206K",
-          actual: null
-        },
-        {
-          event: "Unemployment Rate",
-          country: "United States",
-          date: tomorrow.toISOString().split('T')[0],
-          time: "08:30",
-          impact: "Medium",
-          forecast: "4.1%",
-          previous: "4.0%",
-          actual: null
-        },
-        {
-          event: "GDP Growth Rate (QoQ)",
-          country: "United States",
-          date: today.toISOString().split('T')[0],
-          time: "10:00",
-          impact: "High",
-          forecast: "2.8%",
-          previous: "3.0%",
-          actual: null
-        },
-        {
-          event: "Retail Sales (MoM)",
-          country: "United States",
-          date: tomorrow.toISOString().split('T')[0],
-          time: "08:30",
-          impact: "Medium",
-          forecast: "0.4%",
-          previous: "0.7%",
-          actual: null
-        },
-        {
-          event: "Industrial Production (MoM)",
-          country: "United States",
-          date: today.toISOString().split('T')[0],
-          time: "09:15",
-          impact: "Medium",
-          forecast: "0.2%",
-          previous: "-0.3%",
-          actual: null
-        },
-        {
-          event: "Producer Price Index (MoM)",
-          country: "United States",
-          date: tomorrow.toISOString().split('T')[0],
-          time: "08:30",
-          impact: "Medium",
-          forecast: "0.2%",
-          previous: "0.0%",
-          actual: null
-        }
-      ];
-    } else if (endpoint === 'earnings' || endpoint === '/earnings') {
-      // Mock earnings data
-      mockData = [
-        {
-          company: "Apple Inc.",
-          symbol: "AAPL",
-          date: today.toISOString().split('T')[0],
-          time: "after market close",
-          estimate: "$1.52",
-          previous: "$1.46"
-        },
-        {
-          company: "Microsoft Corporation",
-          symbol: "MSFT", 
-          date: today.toISOString().split('T')[0],
-          time: "after market close",
-          estimate: "$2.78",
-          previous: "$2.69"
-        },
-        {
-          company: "Amazon.com Inc.",
-          symbol: "AMZN",
-          date: tomorrow.toISOString().split('T')[0],
-          time: "after market close", 
-          estimate: "$0.98",
-          previous: "$0.94"
-        },
-        {
-          company: "Tesla Inc.",
-          symbol: "TSLA",
-          date: tomorrow.toISOString().split('T')[0],
-          time: "after market close",
-          estimate: "$0.68",
-          previous: "$0.71"
-        }
-      ];
-    } else if (endpoint === 'news' || endpoint === '/news') {
-      // Mock news data
-      mockData = {
-        feed: [
-          {
-            title: "Federal Reserve Signals Potential Rate Changes",
-            summary: "The Federal Reserve indicates potential policy shifts following recent economic indicators.",
-            url: "https://example.com/news1",
-            time_published: new Date().toISOString(),
-            overall_sentiment_score: 0.1,
-            overall_sentiment_label: "Somewhat-Bullish"
-          },
-          {
-            title: "Major Tech Companies Report Strong Quarterly Results",
-            summary: "Leading technology companies exceed expectations in latest earnings reports.",
-            url: "https://example.com/news2", 
-            time_published: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-            overall_sentiment_score: 0.3,
-            overall_sentiment_label: "Bullish"
-          }
-        ]
-      };
-    }
-
-    return {
-      success: true,
-      data: mockData,
-      responseTime: 10,
-      source: 'mock (demo data)'
-    };
-  }
 
   async collectAllData(dateRange?: { from?: string; to?: string }): Promise<{
     news: APICallResult[];
@@ -484,14 +385,18 @@ export class APIManager {
     earnings: APICallResult[];
     sentiment: APICallResult[];
   }> {
-    // Default to daily range (today-tomorrow) for backward compatibility
     const { from, to } = dateRange || this.getDefaultDateRange();
 
-    // Collect news data - prioritize working sources with mock fallback
+    // Collect news data from multiple sources
     const newsPromises = [
-      this.callAPI('mock', 'news', { 
-        from: from,
-        to: to
+      this.callAPI('marketaux', 'news', { 
+        countries: 'us',
+        limit: 10,
+        language: 'en'
+      }),
+      this.callAPI('finnhub', 'news', { 
+        category: 'general',
+        minId: '0'
       }),
       this.callAPI('alphavantage', 'news', { 
         function: 'NEWS_SENTIMENT',
@@ -500,21 +405,21 @@ export class APIManager {
       })
     ];
 
-    // Collect economic calendar data - mock data ensures results
+    // Collect economic calendar data from multiple sources
     const economicPromises = [
-      this.callAPI('mock', 'economic', {
-        from: from,
-        to: to
+      this.callAPI('tradingeconomics', 'economic', {
+        c: 'guest:guest' // Free guest access - this is our main economic source
       }),
       this.callAPI('fmp', 'economic', {
         from: from,
         to: to
       })
+      // Note: Finnhub economic calendar requires premium subscription
     ];
 
-    // Collect earnings data - mock data ensures results
-    const earningsPromises: Promise<APICallResult>[] = [
-      this.callAPI('mock', 'earnings', {
+    // Collect earnings data from multiple sources
+    const earningsPromises = [
+      this.callAPI('finnhub', 'earnings', {
         from: from,
         to: to
       }),
@@ -524,16 +429,16 @@ export class APIManager {
       })
     ];
 
-    // Collect sentiment data - mock data provides baseline
-    const sentimentPromises: Promise<APICallResult>[] = [
-      this.callAPI('mock', 'news', {
-        from: from,
-        to: to
+    // Collect sentiment data
+    const sentimentPromises = [
+      this.callAPI('finnhub', 'news', { 
+        category: 'general',
+        minId: '0'
       }),
       this.callAPI('alphavantage', 'news', {
         function: 'NEWS_SENTIMENT',
         tickers: 'SPY,QQQ,AAPL,MSFT',
-        limit: 50
+        limit: 20
       })
     ];
 
@@ -567,8 +472,8 @@ export class APIManager {
     const healthResults: Record<string, any> = {};
     const today = new Date().toISOString().split('T')[0];
     
-    // Check core APIs including mock fallback
-    const activeAPIs = ['mock', 'alphavantage', 'fmp', 'yahoo_rss'];
+    // Check all configured APIs in priority order
+    const activeAPIs = ['marketaux', 'finnhub', 'alphavantage', 'fmp', 'tradingeconomics', 'yahoo_rss'];
     
     for (const apiName of activeAPIs) {
       if (!this.apis.has(apiName)) {
@@ -582,10 +487,15 @@ export class APIManager {
       try {
         let result;
         // Use appropriate endpoint and parameters for each API
-        if (apiName === 'mock') {
-          result = await this.callAPI(apiName, 'economic', { 
-            from: today,
-            to: today
+        if (apiName === 'marketaux') {
+          result = await this.callAPI(apiName, 'news', { 
+            countries: 'us',
+            limit: 1,
+            language: 'en'
+          });
+        } else if (apiName === 'finnhub') {
+          result = await this.callAPI(apiName, 'news', { 
+            category: 'general'
           });
         } else if (apiName === 'alphavantage') {
           result = await this.callAPI(apiName, 'news', { 
@@ -596,6 +506,10 @@ export class APIManager {
           result = await this.callAPI(apiName, 'earnings', { 
             from: today,
             to: today
+          });
+        } else if (apiName === 'tradingeconomics') {
+          result = await this.callAPI(apiName, 'economic', {
+            c: 'guest:guest'
           });
         } else if (apiName === 'yahoo_rss') {
           result = await this.callAPI(apiName, 'news', {});

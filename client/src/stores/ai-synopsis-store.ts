@@ -197,7 +197,7 @@ export const useAISynopsisStore = create<AISynopsisStore>((set, get) => ({
 
     try {
       const endpoint = viewMode === 'weekly' ? '/api/ai-synopsis/weekly' : '/api/ai-synopsis/daily';
-      const response = await fetch(`${endpoint}?force_refresh=${forceRefresh}&personalized=true`, {
+      const response = await fetch(`${endpoint}?forceRefresh=${forceRefresh}&personalized=true`, {
         credentials: 'include'
       });
 
@@ -207,15 +207,50 @@ export const useAISynopsisStore = create<AISynopsisStore>((set, get) => ({
 
       const data = await response.json();
       
-      set({
-        synopsis: data.synopsis,
-        metadata: data.metadata,
-        weekRange: data.weekRange || null,
-        lastUpdated: data.metadata.generatedAt,
-        isLoading: false,
-        isRefreshing: false,
-        error: null
+      // Debug logging to track data quality
+      const hasDetailedEvents = data.synopsis?.economicEvents?.detailedEvents?.length > 0;
+      const detailedEventCount = data.synopsis?.economicEvents?.detailedEvents?.length || 0;
+      const upcomingEvents = data.synopsis?.economicEvents?.upcomingEvents || [];
+      
+      console.log('[FRONTEND] Received synopsis data:', {
+        hasDetailedEvents,
+        detailedEventCount,
+        upcomingEvents,
+        qualityScore: data.metadata?.qualityScore,
+        dataFreshness: data.metadata?.dataFreshness,
+        isRealData: !upcomingEvents.some((event: string) => event.includes('Consumer Price Index'))
       });
+      
+      // Smart caching: only update if new data is better quality
+      const currentSynopsis = get().synopsis;
+      const shouldKeepCurrent = currentSynopsis && 
+        (currentSynopsis.economicEvents as any)?.detailedEvents?.length > 0 &&
+        detailedEventCount === 0 &&
+        upcomingEvents.some((event: string) => event.includes('Consumer Price Index'));
+      
+      if (shouldKeepCurrent) {
+        console.log('[FRONTEND] Preserving higher quality cached data');
+        set({
+          metadata: {
+            ...data.metadata,
+            cached: true,
+            dataFreshness: 'preserved-quality'
+          },
+          isLoading: false,
+          isRefreshing: false,
+          error: null
+        });
+      } else {
+        set({
+          synopsis: data.synopsis,
+          metadata: data.metadata,
+          weekRange: data.weekRange || null,
+          lastUpdated: data.metadata.generatedAt,
+          isLoading: false,
+          isRefreshing: false,
+          error: null
+        });
+      }
 
     } catch (error) {
       console.error('Failed to fetch synopsis:', error);

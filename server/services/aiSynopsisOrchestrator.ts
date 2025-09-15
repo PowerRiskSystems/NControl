@@ -166,6 +166,25 @@ export class AISynopsisOrchestrator {
     }
   }
 
+  async resetApiCircuitBreakers(): Promise<Record<string, any>> {
+    try {
+      const { apiManager } = await import('./dataAggregator');
+      apiManager.resetCircuitBreakers();
+      
+      return {
+        success: true,
+        message: 'Circuit breakers reset successfully',
+        timestamp: new Date().toISOString()
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Reset failed',
+        timestamp: new Date().toISOString()
+      };
+    }
+  }
+
   async getSynopsisHistory(userId: string, days = 7): Promise<any[]> {
     const endDate = new Date().toISOString().split('T')[0];
     const startDate = new Date();

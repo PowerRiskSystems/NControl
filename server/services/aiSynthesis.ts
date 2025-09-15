@@ -172,7 +172,14 @@ export class AISynthesisService {
   ): Promise<SynopsisResponse> {
     const openai = this.getOpenAIClient();
 
+    console.log(`[AI SYNTHESIS] Received aggregated data with ${aggregatedData.economic.length} economic events:`, 
+      aggregatedData.economic.map(e => ({ event: e.event, country: e.country, forecast: e.forecast, previous: e.previous })));
+
     const prompt = this.buildPrompt(aggregatedData, userPreferences, userTradingHistory);
+    
+    console.log(`[AI SYNTHESIS] Generated prompt economic section:`, 
+      prompt.includes('Balance of Trade') ? 'Contains Balance of Trade' : 'Missing Balance of Trade',
+      prompt.includes('3-Month Bill') ? 'Contains 3-Month Bill' : 'Missing 3-Month Bill');
     
     try {
       const completion = await openai.chat.completions.create({
@@ -197,7 +204,14 @@ export class AISynthesisService {
         throw new Error('No response from OpenAI');
       }
 
-      return this.parseResponse(response);
+      console.log(`[AI SYNTHESIS] OpenAI response contains detailedEvents:`, 
+        response.includes('detailedEvents') ? 'YES' : 'NO',
+        response.includes('Balance of Trade') ? 'Contains Balance of Trade' : 'Missing Balance of Trade');
+
+      const parsedResponse = this.parseResponse(response);
+      console.log(`[AI SYNTHESIS] Parsed response detailedEvents count:`, parsedResponse.economicEvents.detailedEvents?.length || 0);
+      
+      return parsedResponse;
     } catch (error) {
       console.error('AI synthesis failed:', error);
       throw new Error(`AI synthesis failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -216,11 +230,15 @@ Response Format Requirements:
 - Consider economic impact levels realistically
 
 Economic Events Analysis:
-- Include ALL major economic events for the day (aim for 6-10 events)
-- Provide detailed beat/miss scenarios for high-impact events only
-- Use specific numerical thresholds based on consensus forecasts
+- MANDATORY: Include ALL economic events provided in the data (aim for 8-10 events)
+- ALWAYS populate the detailedEvents array with the EXACT events from the economic calendar
+- NEVER generate mock events like "Consumer Price Index" - use the real event names provided
+- Use the real forecast/previous values from Trading Economics data
+- Provide detailed beat/miss scenarios for high-impact events with specific thresholds
+- For medium/low impact events, still include basic scenarios when possible
 - Consider Fed policy implications and market positioning
 - Assess cross-asset impacts (bonds, dollar, sectors)
+- CRITICAL: detailedEvents must contain the actual events listed in the economic calendar section
 
 Trading Analysis Guidelines:
 - Focus on short-term (1-5 day) and medium-term (1-4 week) opportunities
@@ -366,12 +384,25 @@ ${newsItems}`;
   private formatEconomicData(economic: any[]): string {
     if (!economic.length) return "ECONOMIC CALENDAR: No economic events scheduled.";
     
-    const events = economic.slice(0, 5).map((event, index) => 
-      `${index + 1}. ${event.event} (${event.country}, ${event.impact} impact) - ${event.date}`
-    ).join('\n');
+    // Include ALL economic events with full details for AI processing
+    const allEvents = economic.slice(0, 10); // Increased limit
+    const events = allEvents.map((event, index) => {
+      const forecastText = event.forecast ? `, Forecast: ${event.forecast}` : '';
+      const previousText = event.previous ? `, Previous: ${event.previous}` : '';
+      const actualText = event.actual ? `, Actual: ${event.actual}` : '';
+      const timeText = event.time ? ` at ${event.time}` : '';
+      const currencyText = event.currency ? ` (${event.currency})` : '';
+      
+      return `${index + 1}. ${event.event} (${event.country}, ${event.impact.toUpperCase()} impact) - ${event.date}${timeText}${currencyText}${forecastText}${previousText}${actualText}`;
+    }).join('\n');
     
-    return `ECONOMIC CALENDAR (${economic.length} events):
-${events}`;
+    console.log(`[AI FORMAT] Formatting ${allEvents.length} economic events for AI processing:`, 
+      allEvents.map(e => ({ event: e.event, country: e.country, impact: e.impact, forecast: e.forecast, previous: e.previous })));
+    
+    return `ECONOMIC CALENDAR (${economic.length} total events, showing top ${allEvents.length}):
+${events}
+
+CRITICAL: Use ALL the above economic events with their specific forecast/previous values to populate the detailedEvents array. Do NOT generate mock Consumer Price Index data - use the real events listed above: ${allEvents.map(e => e.event).join(', ')}.`;
   }
 
   private formatEarningsData(earnings: any[]): string {
@@ -686,18 +717,18 @@ SECTOR BREAKDOWN:
   }
 
   async generateFallbackSynopsis(data: AggregatedData): Promise<SynopsisResponse> {
-    // Create a basic synopsis when AI is unavailable
+    // Return a minimal synopsis when AI is unavailable - no mock data
     const sentiment = this.determineFallbackSentiment(data);
     
     return {
       marketEnvironment: {
         sentiment,
-        description: "Market analysis based on aggregated data without AI synthesis.",
-        keyFactors: ["Limited analysis available", "Check back later for full AI insights"]
+        description: data.news.length > 0 ? "Market analysis unavailable - AI synthesis failed." : "No market data available.",
+        keyFactors: data.news.length > 0 ? ["AI analysis unavailable"] : ["No data sources available"]
       },
       economicEvents: {
         impact: data.economic.length > 0 ? 'medium' : 'low',
-        description: `${data.economic.length} economic events identified for analysis.`,
+        description: data.economic.length > 0 ? `${data.economic.length} economic events found but analysis unavailable.` : "No economic events available.",
         upcomingEvents: data.economic.slice(0, 3).map(e => e.event),
         detailedEvents: data.economic.slice(0, 8).map(event => ({
           event: event.event,
@@ -706,30 +737,19 @@ SECTOR BREAKDOWN:
           impact: event.impact,
           country: event.country,
           forecast: event.forecast,
-          previous: event.previous,
-          scenarios: event.impact === 'high' ? {
-            beat: {
-              threshold: "Above consensus",
-              marketImpact: "Limited analysis available - check individual sources",
-              tradingActions: ["Monitor initial market reaction", "Assess broader implications"]
-            },
-            miss: {
-              threshold: "Below consensus", 
-              marketImpact: "Limited analysis available - check individual sources",
-              tradingActions: ["Consider defensive positioning", "Watch for sector impacts"]
-            }
-          } : undefined
+          previous: event.previous
+          // No scenarios when AI is unavailable
         }))
       },
       earnings: {
         impact: data.earnings.length > 0 ? 'medium' : 'low',
-        description: `${data.earnings.length} earnings reports identified.`,
+        description: data.earnings.length > 0 ? `${data.earnings.length} earnings reports found but analysis unavailable.` : "No earnings data available.",
         keyCompanies: data.earnings.slice(0, 3).map(e => e.symbol)
       },
       tradingRecommendations: {
-        shortTerm: ["Monitor key economic data releases", "Watch for earnings surprises"],
-        riskFactors: ["AI analysis unavailable", "Limited data synthesis"],
-        opportunities: ["Manual analysis required", "Check individual data sources"]
+        shortTerm: data.economic.length > 0 ? ["Manual analysis of economic events required"] : ["No recommendations available"],
+        riskFactors: ["AI analysis system unavailable"],
+        opportunities: data.economic.length > 0 ? ["Review economic calendar manually"] : ["No opportunities identified"]
       }
     };
   }
@@ -740,7 +760,7 @@ SECTOR BREAKDOWN:
   ): Promise<WeeklySynopsisResponse> {
     const sentiment = this.determineFallbackSentiment(data);
     
-    // Generate basic economic events with mock scenarios
+    // Return minimal economic events without scenarios when AI is unavailable
     const economicEvents = data.economic.slice(0, 8).map(event => ({
       event: event.event,
       date: event.date,
@@ -752,27 +772,27 @@ SECTOR BREAKDOWN:
       previous: event.previous,
       scenarios: {
         beat: {
-          threshold: "Above forecast",
-          probability: "30%",
-          marketImpact: "Market-dependent reaction",
-          tradingActions: ["Monitor initial reaction", "Check sector implications"]
+          threshold: "N/A",
+          probability: "N/A",
+          marketImpact: "Analysis unavailable",
+          tradingActions: ["Manual analysis required"]
         },
         inline: {
-          threshold: "At forecast",
-          probability: "40%",
-          marketImpact: "Limited immediate impact",
-          tradingActions: ["Maintain positions", "Watch for guidance"]
+          threshold: "N/A",
+          probability: "N/A",
+          marketImpact: "Analysis unavailable",
+          tradingActions: ["Manual analysis required"]
         },
         miss: {
-          threshold: "Below forecast",
-          probability: "30%",
-          marketImpact: "Market-dependent reaction",
-          tradingActions: ["Assess broader context", "Consider hedge adjustments"]
+          threshold: "N/A",
+          probability: "N/A",
+          marketImpact: "Analysis unavailable",
+          tradingActions: ["Manual analysis required"]
         }
       }
     }));
 
-    // Generate basic earnings with mock scenarios
+    // Return minimal earnings without scenarios when AI is unavailable
     const earnings = data.earnings.slice(0, 10).map(earning => ({
       symbol: earning.symbol,
       company: earning.company || earning.symbol,
@@ -781,28 +801,28 @@ SECTOR BREAKDOWN:
       expectations: {
         eps: earning.estimate ? {
           estimate: earning.estimate,
-          growth: "TBD"
+          growth: "N/A"
         } : undefined,
         revenue: {
-          estimate: "TBD",
-          growth: "TBD"
+          estimate: "N/A",
+          growth: "N/A"
         }
       },
       scenarios: {
         beat: {
-          description: "Earnings exceed expectations",
-          marketImpact: "Likely positive for stock and sector",
-          sectorImpact: "Could lift sector sentiment"
+          description: "Analysis unavailable",
+          marketImpact: "Manual analysis required",
+          sectorImpact: "Manual analysis required"
         },
         inline: {
-          description: "Earnings meet expectations",
-          marketImpact: "Mixed reaction, guidance-dependent",
-          sectorImpact: "Limited sector impact"
+          description: "Analysis unavailable",
+          marketImpact: "Manual analysis required",
+          sectorImpact: "Manual analysis required"
         },
         miss: {
-          description: "Earnings fall short of expectations",
-          marketImpact: "Likely negative pressure on stock",
-          sectorImpact: "Could weigh on sector"
+          description: "Analysis unavailable",
+          marketImpact: "Manual analysis required",
+          sectorImpact: "Manual analysis required"
         }
       }
     }));
@@ -810,19 +830,23 @@ SECTOR BREAKDOWN:
     return {
       marketEnvironment: {
         sentiment,
-        description: `Weekly market analysis for ${weekRange.from} to ${weekRange.to} with limited AI synthesis.`,
-        keyFactors: ["Limited analysis available", "Manual review recommended"],
+        description: data.economic.length > 0 || data.earnings.length > 0 ? 
+          `Weekly data available for ${weekRange.from} to ${weekRange.to} but AI analysis unavailable.` :
+          `No market data available for ${weekRange.from} to ${weekRange.to}.`,
+        keyFactors: data.economic.length > 0 || data.earnings.length > 0 ? 
+          ["AI analysis system unavailable"] : 
+          ["No data sources available"],
         marketRegime: 'neutral',
-        regimeDescription: "Market regime assessment unavailable without full AI analysis."
+        regimeDescription: "Market regime assessment unavailable without AI analysis."
       },
       economicEvents,
       earnings,
       tradingRecommendations: {
-        weeklyFocus: ["Monitor key economic releases", "Track major earnings"],
-        keyLevels: ["Check technical analysis separately"],
-        riskFactors: ["AI analysis unavailable", "Limited scenario modeling"],
-        opportunities: ["Manual analysis required"],
-        hedgingStrategies: ["Standard hedging practices recommended"]
+        weeklyFocus: data.economic.length > 0 ? ["Review economic calendar manually"] : ["No focus areas available"],
+        keyLevels: ["Technical analysis required"],
+        riskFactors: ["AI analysis system unavailable"],
+        opportunities: data.economic.length > 0 || data.earnings.length > 0 ? ["Manual analysis of available data"] : ["No opportunities identified"],
+        hedgingStrategies: ["Consult financial advisor"]
       }
     };
   }

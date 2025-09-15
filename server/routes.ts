@@ -416,6 +416,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/ai-synopsis/reset", async (req, res) => {
+    try {
+      const result = await aiSynopsisOrchestrator.resetApiCircuitBreakers();
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ 
+        message: "Failed to reset circuit breakers",
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
   app.get("/api/ai-synopsis/history", async (req, res) => {
     try {
       const { user } = await getCurrentUser(req);
