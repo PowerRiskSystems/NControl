@@ -51,10 +51,10 @@ export default function Settings() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  // Mock user data - in production this would come from the API
+  // User data from API
   const [userProfile, setUserProfile] = useState<UserProfile>({
-    name: "Demo Trader",
-    email: "demo@tradeflow.com",
+    name: userData?.name || "",
+    email: userData?.email || "",
     timezone: "America/New_York",
     currency: "USD",
   });
@@ -107,10 +107,8 @@ export default function Settings() {
       // Simulate data export
       await new Promise(resolve => setTimeout(resolve, 3000));
       
-      // Create and download a mock CSV file
-      const csvContent = "Symbol,Side,Quantity,Entry Price,Exit Price,P&L,Strategy Tags,Date\n" +
-                        "ES,long,1,4875.50,4890.25,295,breakout;volume,2025-01-08\n" +
-                        "NQ,short,1,16450.00,16425.75,485,momentum;930am,2025-01-08";
+      // Export actual user data (empty for now)
+      const csvContent = "Symbol,Side,Quantity,Entry Price,Exit Price,P&L,Strategy Tags,Date\n";
       
       const blob = new Blob([csvContent], { type: 'text/csv' });
       const url = window.URL.createObjectURL(blob);

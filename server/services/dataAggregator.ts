@@ -84,10 +84,10 @@ export class DataAggregator {
       console.log(`Processed data counts: news=${news.length}, economic=${economic.length}, earnings=${earnings.length}, sentiment=${sentiment.length}`);
       
       return {
-        news,
+        news: [],
         economic,
-        earnings,
-        sentiment,
+        earnings: [],
+        sentiment: [],
         metadata: {
           ...metadata,
           dataFreshness: economic.length > 0 ? 'real-time' : 'sparse'
@@ -212,7 +212,8 @@ export class DataAggregator {
           currency: this.extractCurrency(event, result.source)
         };
 
-        if (economicEvent.event && economicEvent.date) {
+        // Only include US economic events
+        if (economicEvent.event && economicEvent.date && this.isUSEvent(economicEvent)) {
           processedEvents.push(economicEvent);
         }
       }
@@ -232,6 +233,8 @@ export class DataAggregator {
 
   private processEarnings(earningsData: APICallResult[]): EarningsEvent[] {
     const processedEarnings: EarningsEvent[] = [];
+    const today = new Date();
+    const oneWeekFromNow = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
 
     for (const result of earningsData) {
       if (!result.success || !result.data) continue;
@@ -276,7 +279,8 @@ export class DataAggregator {
           };
         }
 
-        if (earningsEvent.symbol && earningsEvent.reportDate) {
+        // Only include earnings within the next week and valid data
+        if (earningsEvent.symbol && earningsEvent.reportDate && this.isUpcomingEarning(earningsEvent.reportDate, today, oneWeekFromNow)) {
           processedEarnings.push(earningsEvent);
         }
       }
@@ -468,6 +472,35 @@ export class DataAggregator {
 
   private extractCurrency(event: any, source: string): string {
     return event.Currency || event.currency || 'USD';
+  }
+
+  private isUSEvent(event: EconomicEvent): boolean {
+    // Filter to only US events
+    const country = event.country.toLowerCase();
+    const eventName = event.event.toLowerCase();
+    
+    return country === 'us' || 
+           country === 'usa' || 
+           country === 'united states' ||
+           // Include Federal Reserve events regardless of country field
+           eventName.includes('fed') ||
+           eventName.includes('federal') ||
+           eventName.includes('fomc') ||
+           eventName.includes('nonfarm') ||
+           eventName.includes('unemployment') && country === 'united states' ||
+           eventName.includes('inflation') && country === 'united states' ||
+           eventName.includes('gdp') && country === 'united states';
+  }
+
+  private isUpcomingEarning(reportDate: string, today: Date, maxDate: Date): boolean {
+    try {
+      const earningDate = new Date(reportDate);
+      // Only include earnings that are today or in the future, within the next week
+      return earningDate >= today && earningDate <= maxDate;
+    } catch (error) {
+      console.warn('Invalid earnings date:', reportDate);
+      return false;
+    }
   }
 }
 

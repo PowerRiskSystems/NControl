@@ -405,10 +405,11 @@ export class APIManager {
       })
     ];
 
-    // Collect economic calendar data from multiple sources
+    // Collect economic calendar data from multiple sources (US only)
     const economicPromises = [
       this.callAPI('tradingeconomics', 'economic', {
-        c: 'guest:guest' // Free guest access - this is our main economic source
+        c: 'guest:guest', // Free guest access - this is our main economic source
+        country: 'united states' // Filter to US events only
       }),
       this.callAPI('fmp', 'economic', {
         from: from,
