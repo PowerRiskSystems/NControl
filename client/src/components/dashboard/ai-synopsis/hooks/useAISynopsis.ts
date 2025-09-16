@@ -157,16 +157,18 @@ export const useAISynopsis = () => {
     fetchSynopsis();
   }, [fetchPreferences, fetchSynopsis]);
 
-  // Auto-refresh based on preferences
+  // Smart auto-refresh - much less frequent, event-driven
   useEffect(() => {
     if (!preferences?.autoRefresh) return;
 
+    // Check for updates every 15 minutes instead of constant interval
+    // The backend smart update service determines if update is actually needed
     const interval = setInterval(() => {
-      fetchSynopsis(false); // Don't force refresh for auto-refresh
-    }, (preferences.refreshInterval || 120) * 60 * 1000); // Convert minutes to milliseconds
+      fetchSynopsis(false); // Don't force refresh - let backend decide
+    }, 15 * 60 * 1000); // Check every 15 minutes
 
     return () => clearInterval(interval);
-  }, [preferences?.autoRefresh, preferences?.refreshInterval, fetchSynopsis]);
+  }, [preferences?.autoRefresh, fetchSynopsis]);
 
   return {
     synopsis,

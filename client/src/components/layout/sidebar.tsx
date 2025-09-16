@@ -10,11 +10,13 @@ import {
   Settings, 
   TrendingUp,
   User,
-  LogOut
+  LogOut,
+  BarChart3
 } from "lucide-react";
 
 const navigation = [
   { name: "Dashboard", href: "/", icon: ChartArea },
+  { name: "Charts", href: "/charts", icon: BarChart3 },
   { name: "Trades", href: "/trades", icon: ArrowLeftRight },
   { name: "Strategies", href: "/strategies", icon: Tags },
   { name: "Import", href: "/import", icon: Upload },

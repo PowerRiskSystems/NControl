@@ -3,10 +3,10 @@ import { Pool } from "pg";
 import { eq, desc, and, between, sql, inArray } from "drizzle-orm";
 import crypto from "crypto";
 import { 
-  users, trades, strategyTags, strategyCombinations, dailySummaries, importLogs,
+  users, trades, strategyTags, strategyCombinations, dailySummaries, importLogs, chartPreferences,
   type User, type InsertUser, type Trade, type InsertTrade,
   type StrategyTag, type InsertStrategyTag, type StrategyCombination,
-  type DailySummary, type ImportLog, type InsertImportLog
+  type DailySummary, type ImportLog, type InsertImportLog, type ChartPreferences, type InsertChartPreferences
 } from "@shared/schema";
 
 if (!process.env.DATABASE_URL) {
@@ -70,6 +70,10 @@ export interface IStorage {
     documentedTrades: number;
     bestStrategy: string | null;
   }>;
+  
+  // Chart Preferences
+  getChartPreferences(userId: string): Promise<ChartPreferences | undefined>;
+  createOrUpdateChartPreferences(userId: string, preferences: Partial<InsertChartPreferences>): Promise<ChartPreferences>;
   
   // Simplified AI Synopsis - no storage methods needed, handled by service directly
 }
@@ -451,6 +455,40 @@ export class DatabaseStorage implements IStorage {
       documentedTrades,
       bestStrategy,
     };
+  }
+
+  async getChartPreferences(userId: string): Promise<ChartPreferences | undefined> {
+    const result = await db.select().from(chartPreferences).where(eq(chartPreferences.userId, userId)).limit(1);
+    return result[0];
+  }
+
+  async createOrUpdateChartPreferences(userId: string, preferences: Partial<InsertChartPreferences>): Promise<ChartPreferences> {
+    const existing = await this.getChartPreferences(userId);
+    
+    if (existing) {
+      // Update existing preferences
+      const updated = await db
+        .update(chartPreferences)
+        .set({
+          ...preferences,
+          updatedAt: sql`CURRENT_TIMESTAMP`,
+        })
+        .where(eq(chartPreferences.userId, userId))
+        .returning();
+      
+      return updated[0];
+    } else {
+      // Create new preferences
+      const created = await db
+        .insert(chartPreferences)
+        .values({
+          userId,
+          ...preferences,
+        })
+        .returning();
+      
+      return created[0];
+    }
   }
 
   private calculatePnl(entryPrice: number, exitPrice: number, quantity: number, side: string, commission: number): number {

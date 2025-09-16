@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, decimal, timestamp, boolean, uuid, date, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, decimal, timestamp, boolean, uuid, date, jsonb, real } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -189,6 +189,19 @@ export const synopsisPreferences = pgTable("synopsis_preferences", {
   refreshInterval: integer("refresh_interval").default(120), // minutes
 });
 
+// Chart preferences for the charting module
+export const chartPreferences = pgTable("chart_preferences", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).unique(),
+  lastSymbol: varchar("last_symbol", { length: 10 }).default("ES"),
+  contractType: varchar("contract_type", { length: 10 }).default("mini"), // "mini" or "micro"
+  timeframe: varchar("timeframe", { length: 5 }).default("5m"), // "1m", "5m", "15m", "1h", "1d"
+  indicators: jsonb("indicators").default(sql`'{"volume": true, "sma20": false, "sma50": true, "rsi": true}'`),
+  chartZoom: real("chart_zoom").default(1.0),
+  scrollPosition: real("scroll_position").default(0.0),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`),
+});
+
 // Schema exports for AI Synopsis
 export const insertAiSynopsisCacheSchema = createInsertSchema(aiSynopsisCache).omit({
   id: true,
@@ -198,6 +211,12 @@ export const insertAiSynopsisCacheSchema = createInsertSchema(aiSynopsisCache).o
 export const insertSynopsisPreferencesSchema = createInsertSchema(synopsisPreferences).omit({
   id: true,
   userId: true,
+});
+
+export const insertChartPreferencesSchema = createInsertSchema(chartPreferences).omit({
+  id: true,
+  userId: true,
+  updatedAt: true,
 });
 
 // Type exports
@@ -224,3 +243,6 @@ export type InsertAiSynopsisCache = z.infer<typeof insertAiSynopsisCacheSchema>;
 
 export type SynopsisPreferences = typeof synopsisPreferences.$inferSelect;
 export type InsertSynopsisPreferences = z.infer<typeof insertSynopsisPreferencesSchema>;
+
+export type ChartPreferences = typeof chartPreferences.$inferSelect;
+export type InsertChartPreferences = z.infer<typeof insertChartPreferencesSchema>;

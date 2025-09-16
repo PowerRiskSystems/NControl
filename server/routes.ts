@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { getStorage } from "./storage";
 import { insertTradeSchema, insertUserSchema } from "@shared/schema";
 import { aiResearchService } from "./services/aiResearchService";
+import AlpacaMarketDataService from "./services/alpacaMarketDataService";
 import { z } from "zod";
 
 // Custom error types for authentication
@@ -15,6 +16,7 @@ class AuthError extends Error {
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const storage = await getStorage();
+  const marketDataService = new AlpacaMarketDataService();
   
   // Helper function to get current user from session
   async function getCurrentUser(req: any) {
@@ -405,7 +407,96 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Charts routes
+  app.get("/api/charts/symbols", (req, res) => {
+    try {
+      const miniContracts = [
+        { symbol: 'ES', name: 'E-mini S&P 500', contract: 'ESZ24' },
+        { symbol: 'NQ', name: 'E-mini Nasdaq-100', contract: 'NQZ24' },
+        { symbol: 'YM', name: 'E-mini Dow Jones', contract: 'YMZ24' },
+        { symbol: 'RTY', name: 'E-mini Russell 2000', contract: 'RTYZ24' }
+      ];
+      
+      const microContracts = [
+        { symbol: 'MES', name: 'Micro E-mini S&P 500', contract: 'MESZ24' },
+        { symbol: 'MNQ', name: 'Micro E-mini Nasdaq-100', contract: 'MNQZ24' },
+        { symbol: 'MYM', name: 'Micro E-mini Dow Jones', contract: 'MYMZ24' },
+        { symbol: 'M2K', name: 'Micro E-mini Russell 2000', contract: 'M2KZ24' }
+      ];
 
+      res.json({
+        mini: miniContracts,
+        micro: microContracts
+      });
+    } catch (error) {
+      console.error('Error fetching symbols:', error);
+      res.status(500).json({ error: 'Failed to fetch symbols' });
+    }
+  });
+
+  app.get("/api/charts/historical/:symbol", async (req, res) => {
+    try {
+      const { symbol } = req.params;
+      const { timeframe = '5m', limit = 100 } = req.query;
+
+      if (!marketDataService.isSymbolSupported(symbol)) {
+        return res.status(400).json({ error: 'Symbol not supported' });
+      }
+
+      const data = await marketDataService.getHistoricalData(
+        symbol, 
+        timeframe as string, 
+        parseInt(limit as string)
+      );
+
+      res.json(data);
+    } catch (error) {
+      console.error('Error fetching historical data:', error);
+      res.status(500).json({ error: 'Failed to fetch historical data' });
+    }
+  });
+
+  // Chart preferences routes
+  app.get("/api/charts/preferences", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser(req);
+      const preferences = await storage.getChartPreferences(user.id);
+      
+      if (!preferences) {
+        // Return default preferences
+        return res.json({
+          lastSymbol: 'ES',
+          contractType: 'mini',
+          timeframe: '5m',
+          indicators: { volume: true, sma20: false, sma50: true, rsi: true },
+          chartZoom: 1.0,
+          scrollPosition: 0.0
+        });
+      }
+      
+      res.json(preferences);
+    } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
+      console.error('Error fetching chart preferences:', error);
+      res.status(500).json({ error: 'Failed to fetch chart preferences' });
+    }
+  });
+
+  app.put("/api/charts/preferences", async (req, res) => {
+    try {
+      const { user } = await getCurrentUser(req);
+      const preferences = await storage.createOrUpdateChartPreferences(user.id, req.body);
+      res.json(preferences);
+    } catch (error) {
+      if (error instanceof AuthError) {
+        return res.status(401).json({ message: error.message });
+      }
+      console.error('Error updating chart preferences:', error);
+      res.status(500).json({ error: 'Failed to update chart preferences' });
+    }
+  });
 
   const httpServer = createServer(app);
   return httpServer;

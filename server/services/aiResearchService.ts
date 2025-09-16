@@ -58,30 +58,36 @@ export class AIResearchService {
     });
   }
 
-  async generateDailySynopsis(userId: string, forceRefresh = false): Promise<SynopsisResponse> {
+  async generateDailySynopsis(userId: string, forceRefresh = false, updateContext?: any): Promise<SynopsisResponse> {
+    const { smartUpdateService } = await import('./smartUpdateService');
     const today = this.getToday();
-    const cacheKey = `synopsis_${userId}_${today}`;
     
-    // Check cache first (unless forced refresh)
-    if (!forceRefresh) {
+    // Smart update decision
+    const updateDecision = smartUpdateService.shouldUpdate(forceRefresh);
+    
+    if (!updateDecision.shouldUpdate) {
+      // Return cached version
       const cached = await this.getCachedSynopsis(userId, today);
       if (cached && this.isCacheValid(cached)) {
+        console.log(`📋 Using cached synopsis (reason: ${updateDecision.reason})`);
         return cached.synopsisData as SynopsisResponse;
       }
     }
 
-    // Generate new synopsis
-    const synopsis = await this.researchAndGenerate(userId);
+    console.log(`🔄 Generating new synopsis (reason: ${updateDecision.reason})`);
+
+    // Generate new synopsis with context
+    const synopsis = await this.researchAndGenerate(userId, updateContext);
     
-    // Cache result
-    await this.cacheSynopsis(userId, today, synopsis);
+    // Cache result with smart TTL
+    await this.cacheSynopsis(userId, today, synopsis, updateDecision.ttl);
     
     return synopsis;
   }
 
-  private async researchAndGenerate(userId: string): Promise<SynopsisResponse> {
+  private async researchAndGenerate(userId: string, updateContext?: any): Promise<SynopsisResponse> {
     const userPrefs = await this.getUserPreferences(userId);
-    const prompt = this.buildResearchPrompt(userPrefs);
+    const prompt = this.buildResearchPrompt(userPrefs, updateContext);
 
     try {
       const response = await this.anthropic.messages.create({
@@ -105,7 +111,7 @@ export class AIResearchService {
     }
   }
 
-  private buildResearchPrompt(userPreferences: SynopsisPreferences): string {
+  private buildResearchPrompt(userPreferences: SynopsisPreferences, updateContext?: any): string {
     const today = new Date().toLocaleDateString('en-US', {
       weekday: 'long',
       year: 'numeric', 
@@ -113,8 +119,41 @@ export class AIResearchService {
       day: 'numeric'
     });
 
+    let contextualInstructions = '';
+    
+    if (updateContext) {
+      if (updateContext.type === 'pre_event') {
+        contextualInstructions = `
+SPECIAL FOCUS - PRE-EVENT ANALYSIS:
+The ${updateContext.eventName} is scheduled for ${updateContext.eventTime} today.
+- Consensus: ${updateContext.consensus}
+- Previous: ${updateContext.previous}
+- Provide detailed beat/miss scenarios with specific market reactions
+- Focus on positioning ahead of this event
+- Include volatility expectations and key levels to watch
+`;
+      } else if (updateContext.type === 'post_event') {
+        contextualInstructions = `
+BREAKING - POST-EVENT ANALYSIS:
+${updateContext.eventName} RESULTS JUST RELEASED:
+- Actual: ${updateContext.actual}
+- Consensus: ${updateContext.consensus} 
+- Result: ${updateContext.beatMiss.toUpperCase()}
+- Market Impact: ${updateContext.impact}
+
+IMMEDIATE ANALYSIS REQUIRED:
+- Analyze why the market reacted this way
+- Update trading bias based on actual results
+- Provide immediate trading opportunities
+- Reassess economic outlook based on this data
+`;
+      }
+    }
+
     return `
 You are a professional trading analyst. Research and create a comprehensive market synopsis for ${today}.
+
+${contextualInstructions}
 
 RESEARCH REQUIREMENTS:
 You need to find current, accurate information about:
@@ -122,19 +161,23 @@ You need to find current, accurate information about:
 1. TODAY'S ECONOMIC EVENTS:
    - Search for scheduled US economic data releases for today
    - Find consensus forecasts vs previous values
+   - Include ANY ACTUAL RESULTS that have been released
    - Identify HIGH IMPACT events only
 
 2. THIS WEEK'S MAJOR EARNINGS:
    - Focus on S&P 500 companies only
    - Include EPS estimates and revenue expectations
+   - Note any actual results vs estimates
 
 3. CURRENT MARKET CONDITIONS:
    - Current market sentiment and VIX level
    - Any breaking market-moving news
    - Fed speakers or monetary policy updates
+   - Real-time market reactions to recent events
 
 4. MARKET ANALYSIS:
-   - Provide beat/miss scenarios for high-impact events
+   - Provide beat/miss scenarios for upcoming events
+   - Analyze actual results vs expectations for completed events
    - Assess current market positioning
    - Identify key risk factors
 
@@ -265,10 +308,11 @@ User Preferences:
     }
   }
 
-  private async cacheSynopsis(userId: string, date: string, synopsis: SynopsisResponse): Promise<void> {
+  private async cacheSynopsis(userId: string, date: string, synopsis: SynopsisResponse, ttlMs?: number): Promise<void> {
     try {
       const expiresAt = new Date();
-      expiresAt.setHours(expiresAt.getHours() + 2); // 2 hour TTL
+      const ttl = ttlMs || (2 * 60 * 60 * 1000); // Default 2 hours
+      expiresAt.setTime(expiresAt.getTime() + ttl);
 
       await db
         .insert(aiSynopsisCache)
@@ -288,6 +332,8 @@ User Preferences:
             expiresAt
           }
         });
+
+      console.log(`💾 Synopsis cached with TTL: ${Math.round(ttl / (60 * 1000))} minutes`);
     } catch (error) {
       console.error('Error caching synopsis:', error);
       // Don't throw - caching errors shouldn't fail the request

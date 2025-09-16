@@ -28,7 +28,8 @@
       "Bash(tsx test-market-data.js:*)",
       "Bash(PORT=3002 npm run dev)",
       "Bash(rm:*)",
-      "Bash(npx drizzle-kit:*)"
+      "Bash(npx drizzle-kit:*)",
+      "Bash(psql:*)"
     ],
     "deny": [],
     "ask": []

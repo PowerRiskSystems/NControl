@@ -8,6 +8,7 @@ import { NewTradeModal } from "@/components/trades/new-trade-modal";
 import { UserProvider, useUser } from "@/contexts/user-context";
 import { AuthModal } from "@/components/auth/auth-modal";
 import Dashboard from "@/pages/dashboard";
+import Charts from "@/pages/charts";
 import Trades from "@/pages/trades";
 import Strategies from "@/pages/strategies";
 import Import from "@/pages/import";
@@ -62,6 +63,7 @@ function Router() {
       <main className="ml-64 flex-1">
         <Switch>
           <Route path="/" component={Dashboard} />
+          <Route path="/charts" component={Charts} />
           <Route path="/trades" component={Trades} />
           <Route path="/strategies" component={Strategies} />
           <Route path="/import" component={Import} />
