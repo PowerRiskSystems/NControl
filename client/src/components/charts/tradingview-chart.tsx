@@ -1,5 +1,5 @@
 import { useEffect, useRef, useImperativeHandle, forwardRef } from 'react';
-import { createChart, ColorType } from 'lightweight-charts';
+import { createChart, ColorType, CandlestickSeries } from 'lightweight-charts';
 import type { CandlestickData, Time } from 'lightweight-charts';
 
 // Use any types to bypass TypeScript issue - runtime works correctly
@@ -69,7 +69,7 @@ const TradingViewChart = forwardRef<TradingViewChartRef, TradingViewChartProps>(
       });
 
       // Create candlestick series
-      const candlestickSeries = (chart as any).addCandlestickSeries({
+      const candlestickSeries = chart.addSeries(CandlestickSeries, {
         upColor: 'rgb(34, 197, 94)', // green-500
         downColor: 'rgb(239, 68, 68)', // red-500
         borderVisible: false,
